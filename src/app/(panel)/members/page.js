@@ -1,14 +1,16 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Bot, Plus } from "lucide-react";
+import { Bot, Plus, Volume2 } from "lucide-react";
 import { api } from "@/lib/api";
+import { isTtsSupported, loadVoices, speakNow } from "@/lib/voice";
 
 const EMPTY = {
   displayName: "", providerId: "", connectionId: "", model: "", avatar: "🤖", jobTitle: "", departmentId: "",
   primaryDuty: "", secondaryDuty: "", personality: "", systemInstructions: "",
   capabilities: "", memoryEnabled: true, availability: "available",
   canMessageAgents: false, canCreateTasks: false, canUseWeb: false, requiresApproval: true, tools: "",
+  voiceEnabled: true, voiceURI: "", voiceRate: 1, voicePitch: 1,
 };
 
 const AVATARS = ["🤖", "🧠", "🔍", "💻", "📊", "🛡️", "🎨", "🧪", "📣", "⚖️"];
@@ -22,6 +24,14 @@ export default function MembersPage() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  const [voices, setVoices] = useState([]);
+  const [ttsOk, setTtsOk] = useState(false);
+
+  // Browser voices for the voice picker (Phase 8). Loads async in Chrome.
+  useEffect(() => {
+    setTtsOk(isTtsSupported());
+    loadVoices().then((v) => setVoices(v || []));
+  }, []);
 
   async function load() {
     try {
@@ -62,8 +72,21 @@ export default function MembersPage() {
       canUseWeb: agent.permissions.canUseWeb,
       requiresApproval: agent.permissions.requiresApproval,
       tools: (agent.permissions.tools || []).join(", "),
+      voiceEnabled: agent.voiceConfig ? agent.voiceConfig.enabled !== false : true,
+      voiceURI: agent.voiceConfig && agent.voiceConfig.voiceURI ? agent.voiceConfig.voiceURI : "",
+      voiceRate: agent.voiceConfig ? agent.voiceConfig.rate : 1,
+      voicePitch: agent.voiceConfig ? agent.voiceConfig.pitch : 1,
     });
     setError("");
+  }
+
+  function testVoice() {
+    speakNow({
+      text: `Hello, I am ${form.displayName || "your agent"}. This is how I will sound in meetings.`,
+      voiceURI: form.voiceURI || null,
+      rate: Number(form.voiceRate) || 1,
+      pitch: form.voicePitch === "" ? 1 : Number(form.voicePitch),
+    });
   }
 
   async function save(e) {
@@ -91,6 +114,12 @@ export default function MembersPage() {
         canCreateTasks: form.canCreateTasks,
         canUseWeb: form.canUseWeb,
         requiresApproval: form.requiresApproval,
+      },
+      voiceConfig: {
+        enabled: !!form.voiceEnabled,
+        voiceURI: form.voiceURI || null,
+        rate: Number(form.voiceRate) || 1,
+        pitch: form.voicePitch === "" ? 1 : Number(form.voicePitch),
       },
     };
     try {
@@ -294,6 +323,38 @@ export default function MembersPage() {
               <div className="mt-3">
                 <label className={label}>Allowed tools (comma separated)</label>
                 <input value={form.tools} onChange={(e) => setForm({ ...form, tools: e.target.value })} className={field} placeholder="web_research, file_read, code_analysis" />
+              </div>
+            </fieldset>
+            <fieldset className="mt-5 rounded-xl border border-line p-4">
+              <legend className="px-2 text-xs font-medium text-muted">Voice</legend>
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={!!form.voiceEnabled} onChange={(e) => setForm({ ...form, voiceEnabled: e.target.checked })} className="h-4 w-4 accent-[#00E58B]" />
+                Voice enabled (this agent can be read aloud in meetings)
+              </label>
+              <div className="mt-3 grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label className={label}>Voice</label>
+                  <select value={form.voiceURI} onChange={(e) => setForm({ ...form, voiceURI: e.target.value })} className={field} disabled={!form.voiceEnabled || !ttsOk}>
+                    <option value="">Default voice</option>
+                    {voices.map((v) => (
+                      <option key={v.voiceURI} value={v.voiceURI}>{v.name} — {v.lang}</option>
+                    ))}
+                  </select>
+                  <p className="mt-1 text-xs text-muted">Voices come from this browser or device, so the list differs per machine.</p>
+                </div>
+                <div>
+                  <label className={label}>Rate — {Number(form.voiceRate).toFixed(1)}×</label>
+                  <input type="range" min="0.5" max="2" step="0.1" value={form.voiceRate} onChange={(e) => setForm({ ...form, voiceRate: Number(e.target.value) })} className="w-full accent-[#00E58B]" disabled={!form.voiceEnabled} />
+                  <label className={`${label} mt-2`}>Pitch — {Number(form.voicePitch).toFixed(1)}</label>
+                  <input type="range" min="0" max="2" step="0.1" value={form.voicePitch} onChange={(e) => setForm({ ...form, voicePitch: Number(e.target.value) })} className="w-full accent-[#00E58B]" disabled={!form.voiceEnabled} />
+                </div>
+              </div>
+              <div className="mt-3 flex items-center gap-3">
+                <button type="button" onClick={testVoice} disabled={!ttsOk || !form.voiceEnabled} className="inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-2 text-sm font-medium transition-colors duration-150 hover:bg-panel disabled:cursor-not-allowed disabled:opacity-50">
+                  <Volume2 size={15} strokeWidth={1.5} />
+                  Test voice
+                </button>
+                {!ttsOk && <p className="text-xs text-muted">Voice preview needs a browser with speech synthesis (Chrome recommended). Settings still save and apply on supported browsers.</p>}
               </div>
             </fieldset>
             {error && <p className="mt-4 rounded-lg border border-red-400/25 bg-red-500/[0.07] px-4 py-2.5 text-sm text-red-200">{error}</p>}

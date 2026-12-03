@@ -36,6 +36,45 @@ const body = z.object({
     .optional(),
 });
 
+// Phase 8: per-agent voice configuration. The server only stores it — the
+// web and mobile clients consume it with their built-in speech synthesis.
+// Shape: { enabled, voiceURI (Web Speech voice URI or null), rate, pitch }.
+export const DEFAULT_VOICE_CONFIG = { enabled: true, voiceURI: null, rate: 1, pitch: 1 };
+
+const voiceConfigBody = z.object({
+  enabled: z.boolean().optional(),
+  voiceURI: z.string().max(1024).nullable().optional(),
+  rate: z.number().min(0.5).max(2).optional(),
+  pitch: z.number().min(0).max(2).optional(),
+});
+
+export function parseVoiceConfig(raw) {
+  if (!raw) return { ...DEFAULT_VOICE_CONFIG };
+  try {
+    const v = typeof raw === "string" ? JSON.parse(raw) : raw;
+    if (!v || typeof v !== "object") return { ...DEFAULT_VOICE_CONFIG };
+    return {
+      enabled: typeof v.enabled === "boolean" ? v.enabled : DEFAULT_VOICE_CONFIG.enabled,
+      voiceURI: typeof v.voiceURI === "string" ? v.voiceURI : null,
+      rate: typeof v.rate === "number" && v.rate >= 0.5 && v.rate <= 2 ? v.rate : DEFAULT_VOICE_CONFIG.rate,
+      pitch: typeof v.pitch === "number" && v.pitch >= 0 && v.pitch <= 2 ? v.pitch : DEFAULT_VOICE_CONFIG.pitch,
+    };
+  } catch {
+    return { ...DEFAULT_VOICE_CONFIG };
+  }
+}
+
+// Validates a voiceConfig payload (kept out of the main body schema so the
+// error can be specific). Returns { value } merged over `base`, or { error }.
+function readVoiceConfig(input, base) {
+  if (input === undefined) return { value: null };
+  const parsed = voiceConfigBody.safeParse(input);
+  if (!parsed.success) {
+    return { error: "Invalid voice configuration: enabled must be a boolean, voiceURI a string or null, rate 0.5-2, pitch 0-2." };
+  }
+  return { value: { ...(base || DEFAULT_VOICE_CONFIG), ...parsed.data } };
+}
+
 async function shape(r) {
   const perm = await get("SELECT * FROM agent_permissions WHERE agent_id = ?", r.id);
   const provider = r.provider_id ? await get("SELECT id, slug, name FROM ai_providers WHERE id = ?", r.provider_id) : null;
@@ -56,6 +95,7 @@ async function shape(r) {
     personality: r.personality,
     systemInstructions: r.system_instructions,
     capabilities: JSON.parse(r.capabilities || "[]"),
+    voiceConfig: parseVoiceConfig(r.voice_config),
     memoryEnabled: !!r.memory_enabled,
     availability: r.availability,
     status: r.status,
@@ -132,16 +172,19 @@ router.post("/", async (req, res) => {
   const parsed = body.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Display name is required; other fields are optional." });
   const d = parsed.data;
+  const vc = readVoiceConfig(req.body ? req.body.voiceConfig : undefined, DEFAULT_VOICE_CONFIG);
+  if (vc.error) return res.status(400).json({ error: vc.error });
   const linkError = await validateLinks(d);
   if (linkError) return res.status(400).json({ error: linkError });
   const id = uid();
   const t = now();
   await run(
-    `INSERT INTO ai_agents (id, display_name, provider_id, connection_id, model, avatar, job_title, department_id, primary_duty, secondary_duty, personality, system_instructions, capabilities, memory_enabled, availability, status, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO ai_agents (id, display_name, provider_id, connection_id, model, avatar, job_title, department_id, primary_duty, secondary_duty, personality, system_instructions, capabilities, voice_config, memory_enabled, availability, status, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     id, d.displayName, d.providerId || null, d.connectionId || null, d.model || null, d.avatar || null,
     d.jobTitle || null, d.departmentId || null, d.primaryDuty || null, d.secondaryDuty || null,
     d.personality || null, d.systemInstructions || null, JSON.stringify(d.capabilities || []),
+    JSON.stringify(vc.value || DEFAULT_VOICE_CONFIG),
     d.memoryEnabled === false ? 0 : 1, d.availability || "available", d.status || "idle", t, t
   );
   await upsertPermissions(id, d.permissions || {});
@@ -162,11 +205,11 @@ router.post("/:id/clone", async (req, res) => {
   const id = uid();
   const t = now();
   await run(
-    `INSERT INTO ai_agents (id, display_name, provider_id, connection_id, model, avatar, job_title, department_id, primary_duty, secondary_duty, personality, system_instructions, capabilities, memory_enabled, availability, status, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'idle', ?, ?)`,
+    `INSERT INTO ai_agents (id, display_name, provider_id, connection_id, model, avatar, job_title, department_id, primary_duty, secondary_duty, personality, system_instructions, capabilities, voice_config, memory_enabled, availability, status, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'idle', ?, ?)`,
     id, `${row.display_name} (Copy)`, row.provider_id, row.connection_id, row.model, row.avatar,
     row.job_title, row.department_id, row.primary_duty, row.secondary_duty, row.personality,
-    row.system_instructions, row.capabilities, row.memory_enabled, row.availability, t, t
+    row.system_instructions, row.capabilities, row.voice_config, row.memory_enabled, row.availability, t, t
   );
   const perm = await get("SELECT * FROM agent_permissions WHERE agent_id = ?", row.id);
   if (perm) {
@@ -185,6 +228,8 @@ router.patch("/:id", async (req, res) => {
   const parsed = body.partial().safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Invalid fields." });
   const d = parsed.data;
+  const vc = readVoiceConfig(req.body ? req.body.voiceConfig : undefined, parseVoiceConfig(row.voice_config));
+  if (vc.error) return res.status(400).json({ error: vc.error });
   const pick = (v, cur) => (v !== undefined ? v : cur);
   const links = {
     providerId: pick(d.providerId, row.provider_id),
@@ -195,12 +240,13 @@ router.patch("/:id", async (req, res) => {
   if (linkError) return res.status(400).json({ error: linkError });
   d.providerId = links.providerId; // provider may be derived from the connection
   await run(
-    `UPDATE ai_agents SET display_name = ?, provider_id = ?, connection_id = ?, model = ?, avatar = ?, job_title = ?, department_id = ?, primary_duty = ?, secondary_duty = ?, personality = ?, system_instructions = ?, capabilities = ?, memory_enabled = ?, availability = ?, status = ?, updated_at = ? WHERE id = ?`,
+    `UPDATE ai_agents SET display_name = ?, provider_id = ?, connection_id = ?, model = ?, avatar = ?, job_title = ?, department_id = ?, primary_duty = ?, secondary_duty = ?, personality = ?, system_instructions = ?, capabilities = ?, voice_config = ?, memory_enabled = ?, availability = ?, status = ?, updated_at = ? WHERE id = ?`,
     pick(d.displayName, row.display_name), pick(d.providerId, row.provider_id), pick(d.connectionId, row.connection_id),
     pick(d.model, row.model), pick(d.avatar, row.avatar), pick(d.jobTitle, row.job_title), pick(d.departmentId, row.department_id),
     pick(d.primaryDuty, row.primary_duty), pick(d.secondaryDuty, row.secondary_duty), pick(d.personality, row.personality),
     pick(d.systemInstructions, row.system_instructions),
     d.capabilities !== undefined ? JSON.stringify(d.capabilities) : row.capabilities,
+    vc.value ? JSON.stringify(vc.value) : row.voice_config,
     d.memoryEnabled !== undefined ? (d.memoryEnabled ? 1 : 0) : row.memory_enabled,
     pick(d.availability, row.availability), pick(d.status, row.status), now(), row.id
   );

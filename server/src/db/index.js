@@ -73,6 +73,8 @@ export async function initDb() {
       "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS depends_on_task_id TEXT",
       // Phase 6 column (uploaded knowledge text lives in the DB).
       "ALTER TABLE knowledge_files ADD COLUMN IF NOT EXISTS content TEXT",
+      // Phase 8 column (per-agent voice configuration).
+      "ALTER TABLE ai_agents ADD COLUMN IF NOT EXISTS voice_config TEXT",
     ]) {
       await pool.query(ddl);
     }
@@ -96,6 +98,9 @@ export async function initDb() {
     // Phase 6 column (uploaded knowledge text lives in the DB).
     const knowledgeCols = sqlite.prepare("PRAGMA table_info(knowledge_files)").all().map((c) => c.name);
     if (!knowledgeCols.includes("content")) sqlite.exec("ALTER TABLE knowledge_files ADD COLUMN content TEXT");
+    // Phase 8 column (per-agent voice configuration).
+    const agentCols = sqlite.prepare("PRAGMA table_info(ai_agents)").all().map((c) => c.name);
+    if (!agentCols.includes("voice_config")) sqlite.exec("ALTER TABLE ai_agents ADD COLUMN voice_config TEXT");
   }
 }
 

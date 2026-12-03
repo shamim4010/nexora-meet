@@ -58,6 +58,7 @@ CREATE TABLE IF NOT EXISTS ai_agents (
   personality TEXT,
   system_instructions TEXT,
   capabilities TEXT NOT NULL DEFAULT '[]', -- JSON array
+  voice_config TEXT, -- JSON { enabled, voiceURI, rate, pitch } (Phase 8)
   memory_enabled INTEGER NOT NULL DEFAULT 1,
   availability TEXT NOT NULL DEFAULT 'available', -- available | busy | offline
   status TEXT NOT NULL DEFAULT 'idle', -- idle | working | in_meeting | stopped

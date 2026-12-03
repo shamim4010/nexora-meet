@@ -17,12 +17,36 @@ server as the web panel — no separate backend, no provider keys on the phone.
 | Login | Owner email/password sign-in (`/api/auth/login`). If no Owner exists yet, it says so — first-run setup happens on the web panel only. |
 | Dashboard | The web dashboard's figures from `/api/stats` (agents, meetings, tasks, approvals, memories, tokens, cost), recent activity, build progress. |
 | Members | Agent list + read-only profile detail (identity, duties, permissions, usage). Editing stays on the web panel. |
-| Meetings | List, create (mode, objective, participants, round/response/duration/token/concurrency limits), and the live room: participants, real-time timeline over Socket.IO (5 s poll fallback), Owner composer, directed-mode responder picks, Start/Pause/Resume/End, final report. |
+| Meetings | List, create (mode, objective, participants, round/response/duration/token/concurrency limits), and the live room: participants, real-time timeline over Socket.IO (5 s poll fallback), Owner composer, directed-mode responder picks, Start/Pause/Resume/End, final report. **Listen mode** reads new agent messages aloud (Phase 8, see Voice below), with a per-message Play button and a Speaking indicator. |
 | Tasks | Status-filtered list, pending-approvals queue with Approve/Reject, task detail with assignments and their reports, execution history, Run/Retry, Cancel, Verify & approve. New tasks are created on the web panel. |
 | Settings | Owner and organization info, server URL, Emergency Stop toggle (same endpoints as web Settings), sign out. |
 
 There is deliberately **no notifications screen** — the server has no
-notifications endpoint — and **no voice input** — that is Phase 8.
+notifications endpoint.
+
+## Voice (Phase 8)
+
+Voice is an optional layer, never a dependency of the meeting engine, and
+uses only platform built-ins — no paid voice APIs, no extra keys.
+
+- **Agent text-to-speech works in Expo Go** via `expo-speech`. In a meeting
+  room, **Listen** reads new agent messages aloud in order; each agent
+  speaks with the **rate and pitch** from its `voice_config` (set per agent
+  on the web panel, in AI Members). Agents whose voice is disabled stay
+  silent. **Stop voice** (or leaving the room) halts playback, and a
+  **Speaking** indicator shows on the participant being read. Any agent
+  message also has a **Play** button to hear just that message.
+- **Voice selection limit:** an agent's `voiceURI` is a *Web Speech* voice
+  identifier from the browser where it was picked. Android's speech engine
+  has no matching voice, so on mobile only rate and pitch carry over — the
+  device's own default voice does the talking.
+- **Owner voice input (speech-to-text) is not available in Expo Go.** Expo
+  Go ships no speech-recognition module, and this app does not fake one.
+  Dictation works today on the **web panel** (Chrome's built-in
+  SpeechRecognition, in the meeting composer). Real on-device STT would
+  need a development build with a native recognition module (e.g.
+  `expo dev client` + a speech-recognition library), and real-time voice
+  sessions remain an optional future step, exactly as the spec frames them.
 
 ## Run it on your phone
 

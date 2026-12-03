@@ -4,6 +4,7 @@ import { all, get, run, uid, now, audit, getSetting } from "../db/index.js";
 import { requireAuth } from "../auth.js";
 import { emitToMeeting } from "../realtime.js";
 import { startEngine, stopEngine, endMeeting, runDirectedTurns, insertMessage, shapeMessage } from "../orchestrator.js";
+import { parseVoiceConfig } from "./agents.js";
 
 // Meeting Rooms (Phase 4): CRUD + lifecycle + Owner messages + export.
 // The discussion itself is run by ../orchestrator.js; this router owns
@@ -169,6 +170,7 @@ router.get("/:id", async (req, res) => {
     providerId: a.provider_id,
     connectionId: a.connection_id,
     model: a.model,
+    voiceConfig: parseVoiceConfig(a.voice_config),
     status: a.status,
     availability: a.availability,
     ready: !!(a.connection_id && a.model),

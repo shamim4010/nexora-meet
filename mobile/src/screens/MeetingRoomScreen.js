@@ -9,10 +9,24 @@ import {
   TextInput,
   View,
 } from "react-native";
+import * as Speech from "expo-speech";
 import { api } from "../api";
 import { createSocket } from "../socket";
 import { KIND_DOT, MEETING_STATUS_DOT, colors, styles } from "../theme";
 import { AvatarTile, Chip, ErrorBox, GhostButton, Loading, PrimaryButton, StatusLine } from "../components";
+
+// Strip the markdown symbols that sound wrong when read aloud.
+function cleanForSpeech(text) {
+  return String(text || "")
+    .replace(/```[\s\S]*?```/g, " code block omitted. ")
+    .replace(/`([^`]*)`/g, "$1")
+    .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(/\*([^*]+)\*/g, "$1")
+    .replace(/^#{1,6}\s+/gm, "")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/\s+/g, " ")
+    .trim();
+}
 
 export default function MeetingRoomScreen({ route }) {
   const id = route.params.id;
@@ -28,6 +42,126 @@ export default function MeetingRoomScreen({ route }) {
   const scrollRef = useRef(null);
   const statusRef = useRef(null);
   statusRef.current = meeting ? meeting.status : null;
+
+  // Voice (Phase 8) — TTS via expo-speech, using each agent's voice_config
+  // rate/pitch. (A Web Speech voiceURI cannot be mapped to a device voice
+  // on Android, so it is intentionally not used here.)
+  const [listen, setListen] = useState(false);
+  const [speakingId, setSpeakingId] = useState(null);
+  const [speakingMsgId, setSpeakingMsgId] = useState(null);
+  const listenRef = useRef(false);
+  const membersRef = useRef([]);
+  membersRef.current = members;
+  const seenMsgRef = useRef(new Set());
+  const queueRef = useRef([]);
+  const speakingRef = useRef(false);
+
+  const speakNext = useCallback(() => {
+    if (speakingRef.current) return;
+    const item = queueRef.current.shift();
+    if (!item) {
+      setSpeakingId(null);
+      return;
+    }
+    speakingRef.current = true;
+    const done = () => {
+      speakingRef.current = false;
+      setSpeakingId((cur) => (cur === item.agentId ? null : cur));
+      setSpeakingMsgId((cur) => (cur === item.msgId ? null : cur));
+      speakNext();
+    };
+    Speech.speak(item.text, {
+      rate: item.rate,
+      pitch: item.pitch,
+      onStart: () => {
+        setSpeakingId(item.agentId);
+        setSpeakingMsgId(item.msgId);
+      },
+      onDone: done,
+      onStopped: done,
+      onError: done,
+    });
+  }, []);
+
+  const enqueueSpeech = useCallback(
+    (msg) => {
+      const member = membersRef.current.find((x) => x.id === msg.senderId);
+      const vc = member ? member.voiceConfig : null;
+      if (vc && vc.enabled === false) return;
+      const text = cleanForSpeech(msg.body);
+      if (!text) return;
+      queueRef.current.push({
+        text,
+        agentId: msg.senderId,
+        msgId: msg.id,
+        rate: vc && vc.rate ? vc.rate : 1,
+        pitch: vc && vc.pitch !== undefined ? vc.pitch : 1,
+      });
+      speakNext();
+    },
+    [speakNext]
+  );
+
+  const stopVoice = useCallback(() => {
+    queueRef.current = [];
+    speakingRef.current = false;
+    setSpeakingId(null);
+    setSpeakingMsgId(null);
+    Speech.stop();
+  }, []);
+
+  function toggleListen() {
+    if (listen) {
+      listenRef.current = false;
+      setListen(false);
+      stopVoice();
+    } else {
+      listenRef.current = true;
+      setListen(true);
+    }
+  }
+
+  function speakOne(msg) {
+    stopVoice();
+    const member = membersRef.current.find((x) => x.id === msg.senderId);
+    const vc = member ? member.voiceConfig : null;
+    const text = cleanForSpeech(msg.body);
+    if (!text) return;
+    queueRef.current.push({
+      text,
+      agentId: msg.senderId,
+      msgId: msg.id,
+      rate: vc && vc.rate ? vc.rate : 1,
+      pitch: vc && vc.pitch !== undefined ? vc.pitch : 1,
+    });
+    // stopVoice reset the flag synchronously; give Speech.stop a beat.
+    setTimeout(speakNext, 60);
+  }
+
+  // Speak new agent messages while Listen is on. Ids are always marked
+  // seen, so toggling Listen never replays the backlog.
+  useEffect(() => {
+    for (const m of messages) {
+      if (seenMsgRef.current.has(m.id)) continue;
+      seenMsgRef.current.add(m.id);
+      if (listenRef.current && m.senderType === "agent") enqueueSpeech(m);
+    }
+  }, [messages, enqueueSpeech]);
+
+  // Stop speech when the meeting ends or the screen unmounts.
+  useEffect(() => {
+    if (meeting && meeting.status === "ended" && listenRef.current) {
+      listenRef.current = false;
+      setListen(false);
+      stopVoice();
+    }
+  }, [meeting, stopVoice]);
+
+  useEffect(() => {
+    return () => {
+      Speech.stop();
+    };
+  }, []);
 
   const load = useCallback(async () => {
     try {
@@ -172,7 +306,12 @@ export default function MeetingRoomScreen({ route }) {
           {meeting.status !== "ended" && (
             <GhostButton title="End" onPress={endMeeting} disabled={busy} danger />
           )}
+          <GhostButton title={listen ? "Listening" : "Listen"} onPress={toggleListen} />
+          {listen && <GhostButton title="Stop voice" onPress={stopVoice} />}
         </View>
+        <Text style={[styles.small, { marginTop: 6 }]}>
+          Listen reads new agent messages aloud with each agent's voice settings.
+        </Text>
 
         <View style={{ marginTop: 14 }}>
           <ErrorBox message={error} />
@@ -183,6 +322,7 @@ export default function MeetingRoomScreen({ route }) {
           {members.length === 0 && <Text style={styles.small}>No participants.</Text>}
           {members.map((m) => {
             const thinking = agentStates[m.id] === "thinking";
+            const speaking = speakingId === m.id;
             return (
               <View
                 key={m.id}
@@ -201,7 +341,9 @@ export default function MeetingRoomScreen({ route }) {
                     {m.messageCount} msgs · {Number(m.tokenCount).toLocaleString()} tokens
                   </Text>
                 </View>
-                {thinking ? (
+                {speaking ? (
+                  <StatusLine dotColor={colors.primary} text="Speaking" />
+                ) : thinking ? (
                   <StatusLine dotColor={colors.amber} text="Thinking" />
                 ) : (
                   <StatusLine dotColor={m.ready ? colors.primary : colors.muted} text={m.ready ? "Idle" : "No connection"} />
@@ -277,6 +419,11 @@ export default function MeetingRoomScreen({ route }) {
                   <Text style={styles.monoText}>{new Date(m.createdAt).toLocaleTimeString()}</Text>
                 </View>
                 <Text style={[styles.body, { color: colors.ink, marginTop: 4 }]}>{m.body}</Text>
+                <Pressable onPress={() => speakOne(m)} style={{ marginTop: 6, alignSelf: "flex-start" }}>
+                  <Text style={{ color: speakingMsgId === m.id ? colors.primary : colors.muted, fontSize: 12 }}>
+                    {speakingMsgId === m.id ? "Speaking…" : "Play"}
+                  </Text>
+                </Pressable>
               </View>
             </View>
           );

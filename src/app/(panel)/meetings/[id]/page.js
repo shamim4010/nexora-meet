@@ -4,8 +4,18 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import { io } from "socket.io-client";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Mic, Volume2, VolumeX } from "lucide-react";
 import { api, API_URL, getToken } from "@/lib/api";
+import {
+  isSttSupported,
+  isTtsSupported,
+  createStt,
+  speak,
+  speakNow,
+  cancelAll,
+  setMuted as setVoiceMuted,
+  onSpeakingChange,
+} from "@/lib/voice";
 
 const STATUS_DOT = {
   live: "bg-primary animate-pulse",
@@ -36,6 +46,118 @@ export default function MeetingRoomPage() {
   const timelineRef = useRef(null);
   const statusRef = useRef(null);
   statusRef.current = meeting ? meeting.status : null;
+
+  // Voice (Phase 8) — all optional, built on the Web Speech API.
+  const [sttOk, setSttOk] = useState(false);
+  const [ttsOk, setTtsOk] = useState(false);
+  const [listen, setListen] = useState(false);
+  const [muted, setMuted] = useState(false);
+  const [speakingId, setSpeakingId] = useState(null);
+  const [dictating, setDictating] = useState(false);
+  const listenRef = useRef(false);
+  const membersRef = useRef([]);
+  membersRef.current = members;
+  const seenMsgRef = useRef(new Set());
+  const sttRef = useRef(null);
+  const draftBaseRef = useRef("");
+
+  useEffect(() => {
+    setSttOk(isSttSupported());
+    setTtsOk(isTtsSupported());
+    const off = onSpeakingChange((agentId) => setSpeakingId(agentId));
+    return () => {
+      off();
+      cancelAll();
+    };
+  }, []);
+
+  // Speak new agent messages while Listen is on. Ids are always marked
+  // seen, so toggling Listen never replays the backlog.
+  useEffect(() => {
+    for (const m of messages) {
+      if (seenMsgRef.current.has(m.id)) continue;
+      seenMsgRef.current.add(m.id);
+      if (!listenRef.current || m.senderType !== "agent") continue;
+      const member = membersRef.current.find((x) => x.id === m.senderId);
+      const vc = member ? member.voiceConfig : null;
+      if (vc && vc.enabled === false) continue;
+      speak({
+        text: m.body,
+        agentId: m.senderId,
+        voiceURI: vc ? vc.voiceURI : null,
+        rate: vc ? vc.rate : 1,
+        pitch: vc ? vc.pitch : 1,
+      });
+    }
+  }, [messages]);
+
+  // When the meeting ends, stop any speech and turn Listen off.
+  useEffect(() => {
+    if (meeting && meeting.status === "ended" && listenRef.current) {
+      listenRef.current = false;
+      setListen(false);
+      cancelAll();
+    }
+  }, [meeting]);
+
+  function toggleListen() {
+    if (listen) {
+      listenRef.current = false;
+      setListen(false);
+      cancelAll();
+    } else {
+      setMuted(false);
+      setVoiceMuted(false);
+      listenRef.current = true;
+      setListen(true);
+    }
+  }
+
+  function toggleMute() {
+    const next = !muted;
+    setMuted(next);
+    setVoiceMuted(next);
+  }
+
+  function speakOne(m) {
+    const member = membersRef.current.find((x) => x.id === m.senderId);
+    const vc = member ? member.voiceConfig : null;
+    speakNow({
+      text: m.body,
+      agentId: m.senderId,
+      voiceURI: vc ? vc.voiceURI : null,
+      rate: vc ? vc.rate : 1,
+      pitch: vc ? vc.pitch : 1,
+    });
+  }
+
+  function toggleMic() {
+    if (dictating) {
+      if (sttRef.current) sttRef.current.stop();
+      setDictating(false);
+      return;
+    }
+    if (!sttRef.current) {
+      sttRef.current = createStt({
+        onResult: ({ final, interim }) => {
+          const parts = [draftBaseRef.current, final, interim].map((s) => (s || "").trim()).filter(Boolean);
+          setDraft(parts.join(" "));
+        },
+        onEnd: () => setDictating(false),
+        onError: (err) => {
+          setDictating(false);
+          if (err === "not-allowed" || err === "service-not-allowed") {
+            setError("Microphone access was blocked. Allow microphone permission in the browser to dictate.");
+          } else if (err === "audio-capture") {
+            setError("No microphone was found for voice input.");
+          }
+        },
+      });
+    }
+    draftBaseRef.current = draft;
+    sttRef.current.start();
+    setDictating(true);
+  }
 
   const load = useCallback(async () => {
     try {
@@ -105,6 +227,10 @@ export default function MeetingRoomPage() {
   async function send(e) {
     e.preventDefault();
     if (!draft.trim()) return;
+    if (dictating && sttRef.current) {
+      sttRef.current.stop();
+      setDictating(false);
+    }
     setSending(true);
     setError("");
     try {
@@ -196,6 +322,26 @@ export default function MeetingRoomPage() {
             <button disabled={busy} onClick={endMeeting} className={`${btn} border border-line text-red-300 hover:border-red-400/40 hover:bg-red-500/[0.06]`}>End</button>
           )}
           <button onClick={exportMd} className={`${btn} border border-line bg-surface hover:bg-raised`}>Export .md</button>
+          {ttsOk && (
+            <button
+              onClick={toggleListen}
+              title={listen ? "Stop reading agent messages aloud" : "Read new agent messages aloud"}
+              className={`${btn} inline-flex items-center gap-1.5 border ${listen ? "border-primary/40 bg-primary/[0.08] text-primary" : "border-line bg-surface hover:bg-raised"}`}
+            >
+              <Volume2 size={15} strokeWidth={1.5} />
+              {listen ? "Listening" : "Listen"}
+            </button>
+          )}
+          {ttsOk && listen && (
+            <button
+              onClick={toggleMute}
+              title={muted ? "Unmute agent voices" : "Mute agent voices"}
+              className={`${btn} inline-flex items-center gap-1.5 border border-line bg-surface hover:bg-raised`}
+            >
+              {muted ? <Volume2 size={15} strokeWidth={1.5} /> : <VolumeX size={15} strokeWidth={1.5} />}
+              {muted ? "Unmute" : "Mute"}
+            </button>
+          )}
         </div>
       </div>
 
@@ -209,6 +355,7 @@ export default function MeetingRoomPage() {
             {members.length === 0 && <p className="text-sm text-muted">No participants.</p>}
             {members.map((m) => {
               const live = agentStates[m.id] === "thinking";
+              const speaking = speakingId === m.id;
               return (
                 <div key={m.id} className="flex items-center gap-3 rounded-lg border border-line bg-surface px-3 py-2.5">
                   <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-panel text-lg">{m.avatar || (m.displayName || "?").slice(0, 1)}</div>
@@ -219,7 +366,12 @@ export default function MeetingRoomPage() {
                     </p>
                     <p className="font-mono text-xs tabular-nums text-muted">{m.messageCount} msgs · {Number(m.tokenCount).toLocaleString()} tokens</p>
                   </div>
-                  {live ? (
+                  {speaking ? (
+                    <span className="inline-flex shrink-0 items-center gap-1.5 text-xs text-secondary">
+                      <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary" />
+                      Speaking
+                    </span>
+                  ) : live ? (
                     <span className="inline-flex shrink-0 items-center gap-1.5 text-xs text-secondary">
                       <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-amber-400" />
                       Thinking
@@ -274,6 +426,17 @@ export default function MeetingRoomPage() {
                         </span>
                       )}
                       <span className="font-mono text-muted">{new Date(m.createdAt).toLocaleTimeString()}</span>
+                      {meeting.status === "ended" && ttsOk && (
+                        <button
+                          type="button"
+                          onClick={() => speakOne(m)}
+                          title="Play this message"
+                          className="inline-flex items-center gap-1 rounded-md border border-line px-1.5 py-0.5 text-muted transition-colors duration-150 hover:bg-panel hover:text-ink"
+                        >
+                          <Volume2 size={13} strokeWidth={1.5} />
+                          Play
+                        </button>
+                      )}
                     </p>
                     <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed">{m.body}</p>
                   </div>
@@ -302,6 +465,26 @@ export default function MeetingRoomPage() {
                 </div>
               )}
               <div className="flex gap-2">
+                {sttOk ? (
+                  <button
+                    type="button"
+                    onClick={toggleMic}
+                    title={dictating ? "Stop dictation" : "Dictate with your voice"}
+                    className={`relative grid w-11 shrink-0 place-items-center rounded-lg border transition-colors duration-150 ${dictating ? "border-primary/40 bg-primary/[0.08] text-primary" : "border-line bg-surface text-secondary hover:bg-raised"}`}
+                  >
+                    <Mic size={16} strokeWidth={1.5} />
+                    {dictating && <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 animate-pulse rounded-full bg-primary" />}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled
+                    title="Voice input needs Chrome"
+                    className="grid w-11 shrink-0 cursor-not-allowed place-items-center rounded-lg border border-line bg-surface text-muted opacity-50"
+                  >
+                    <Mic size={16} strokeWidth={1.5} />
+                  </button>
+                )}
                 <textarea
                   rows={2}
                   value={draft}
@@ -313,6 +496,8 @@ export default function MeetingRoomPage() {
                   {sending ? "…" : "Send"}
                 </button>
               </div>
+              {!sttOk && <p className="mt-1.5 text-xs text-muted">Voice input needs Chrome</p>}
+              {dictating && <p className="mt-1.5 text-xs text-primary">Listening — speak now, your words appear in the message box</p>}
             </form>
           ) : (
             <p className="mt-3 text-center text-sm text-muted">This meeting has ended.</p>
