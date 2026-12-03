@@ -10,7 +10,9 @@ import authRoutes from "./routes/auth.js";
 import departmentRoutes from "./routes/departments.js";
 import agentRoutes from "./routes/agents.js";
 import connectionRoutes from "./routes/connections.js";
+import meetingRoutes from "./routes/meetings.js";
 import platformRoutes from "./routes/platform.js";
+import { setIo } from "./realtime.js";
 
 await initDb();
 await seed();
@@ -44,6 +46,7 @@ app.use("/api/auth", authRateLimit, authRoutes);
 app.use("/api/departments", departmentRoutes);
 app.use("/api/agents", agentRoutes);
 app.use("/api/connections", connectionRoutes);
+app.use("/api/meetings", meetingRoutes);
 app.use("/api", platformRoutes);
 
 app.use((req, res) => res.status(404).json({ error: "Not found" }));
@@ -54,6 +57,7 @@ app.use((err, req, res, next) => {
 
 const httpServer = createServer(app);
 const io = new Server(httpServer, { cors: { origin: clientUrl, credentials: true } });
+setIo(io);
 
 io.use((socket, next) => {
   const token = socket.handshake.auth && socket.handshake.auth.token;
@@ -66,6 +70,8 @@ io.use((socket, next) => {
 io.on("connection", async (socket) => {
   socket.emit("council:ready", { user: socket.user.email, emergencyStop: (await getSetting("emergency_stop", "0")) === "1" });
   socket.on("council:ping", () => socket.emit("council:pong", { at: new Date().toISOString() }));
+  socket.on("meeting:join", (id) => { if (typeof id === "string" && id) socket.join("meeting:" + id); });
+  socket.on("meeting:leave", (id) => { if (typeof id === "string" && id) socket.leave("meeting:" + id); });
 });
 
 const port = Number(process.env.PORT || 4000);

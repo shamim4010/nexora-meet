@@ -29,9 +29,7 @@ router.patch("/providers/:id", async (req, res) => {
 });
 
 // ---- Read-only lists for later-phase modules (tables exist from Phase 1) ----
-router.get("/meetings", async (req, res) => {
-  res.json({ meetings: await all("SELECT * FROM meetings ORDER BY created_at DESC") });
-});
+// Meetings are owned by routes/meetings.js (Phase 4) — no stub here.
 router.get("/tasks", async (req, res) => {
   res.json({ tasks: await all("SELECT * FROM tasks ORDER BY created_at DESC") });
 });
