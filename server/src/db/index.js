@@ -20,7 +20,21 @@ if (usePg) {
   // numbers (SQLite semantics), so parse them.
   pg.types.setTypeParser(20, (v) => (v === null ? null : Number(v)));
   pg.types.setTypeParser(1700, (v) => (v === null ? null : Number(v)));
-  pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
+  pool = new pg.Pool({
+    connectionString: process.env.DATABASE_URL,
+    ssl: { rejectUnauthorized: false },
+    // Phase 9 hardening: cap the pool (Supabase free tier has a small
+    // connection budget) and fail fast when the DB is unreachable instead
+    // of letting requests hang on a dead connection.
+    max: 5,
+    connectionTimeoutMillis: 5000,
+    idleTimeoutMillis: 30000,
+  });
+  pool.on("error", (err) => {
+    // Idle-client errors must not crash the process; the next query will
+    // surface a real failure if the DB is actually down.
+    console.error("[db] idle client error:", err && err.message ? err.message : err);
+  });
 } else {
   const { DatabaseSync } = await import("node:sqlite");
   const dataDir = join(here, "..", "..", "data");
@@ -101,6 +115,25 @@ export async function initDb() {
     // Phase 8 column (per-agent voice configuration).
     const agentCols = sqlite.prepare("PRAGMA table_info(ai_agents)").all().map((c) => c.name);
     if (!agentCols.includes("voice_config")) sqlite.exec("ALTER TABLE ai_agents ADD COLUMN voice_config TEXT");
+  }
+}
+
+// Lightweight liveness probe for /health: one trivial query with a
+// short timeout, so a dead database reports "error" quickly instead of
+// hanging the health check.
+export async function pingDb(timeoutMs = 2500) {
+  try {
+    if (pool) {
+      await Promise.race([
+        pool.query("SELECT 1"),
+        new Promise((_, reject) => setTimeout(() => reject(new Error("db ping timeout")), timeoutMs)),
+      ]);
+    } else {
+      sqlite.prepare("SELECT 1").get();
+    }
+    return true;
+  } catch {
+    return false;
   }
 }
 

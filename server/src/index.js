@@ -3,7 +3,7 @@ import "express-async-errors";
 import cors from "cors";
 import { createServer } from "node:http";
 import { Server } from "socket.io";
-import { initDb, getSetting } from "./db/index.js";
+import { initDb, getSetting, pingDb } from "./db/index.js";
 import { verifySocketToken } from "./auth.js";
 import { seed } from "./seed.js";
 import authRoutes from "./routes/auth.js";
@@ -19,9 +19,47 @@ import { setIo } from "./realtime.js";
 await initDb();
 await seed();
 
+// Phase 9: process-level safety nets. Rejections are logged, never
+// swallowed silently; an uncaught exception is logged and the process
+// exits so the platform (Render) restarts it clean instead of running
+// in an unknown state.
+process.on("unhandledRejection", (reason) => {
+  console.error("[unhandledRejection]", reason);
+});
+process.on("uncaughtException", (err) => {
+  console.error("[uncaughtException]", err);
+  process.exit(1);
+});
+
 const app = express();
+// Behind Render's proxy the real client IP arrives in X-Forwarded-For;
+// one trusted hop makes req.ip correct for the rate limiters below.
+app.set("trust proxy", 1);
 const clientUrl = process.env.CLIENT_URL || "http://localhost:3000";
 app.use(cors({ origin: clientUrl, credentials: true }));
+
+// Phase 9: security headers on every API response. The API serves JSON
+// only (the web app is a separate origin), so a strict set is safe.
+app.use((req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("Referrer-Policy", "no-referrer");
+  res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  res.setHeader("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'");
+  next();
+});
+
+// Phase 9: lightweight request logger — method, path, status, duration.
+// No bodies, no headers, no query strings (nothing sensitive can leak).
+app.use((req, res, next) => {
+  if (req.path === "/health") return next();
+  const started = Date.now();
+  res.on("finish", () => {
+    console.log(`${req.method} ${req.path} ${res.statusCode} ${Date.now() - started}ms`);
+  });
+  next();
+});
+
 app.use(express.json({ limit: "1mb" }));
 
 // Simple in-memory rate limit for auth endpoints (per IP, 15 min window).
@@ -40,11 +78,47 @@ function authRateLimit(req, res, next) {
   next();
 }
 
+// Phase 9: general per-IP rate limit for the whole API (the auth
+// limiter below stays as the stricter second layer). In-memory and
+// per-instance — see docs/SECURITY_AUDIT.md for the residual limits.
+// Localhost is exempt so the local smoke/e2e suites (which fire hundreds
+// of requests from 127.0.0.1) are never throttled.
+const apiHits = new Map();
+function apiRateLimit(req, res, next) {
+  const ip = req.ip || "unknown";
+  if (ip === "127.0.0.1" || ip === "::1" || ip === "::ffff:127.0.0.1") return next();
+  const windowMs = 10 * 60 * 1000;
+  const limit = 600;
+  const nowMs = Date.now();
+  let entry = apiHits.get(ip);
+  if (!entry || nowMs > entry.reset) {
+    entry = { count: 0, reset: nowMs + windowMs };
+    apiHits.set(ip, entry);
+  }
+  entry.count += 1;
+  if (entry.count > limit) return res.status(429).json({ error: "Too many requests. Try again later." });
+  next();
+}
+// Periodic cleanup so the map cannot grow without bound.
+setInterval(() => {
+  const nowMs = Date.now();
+  for (const [ip, entry] of apiHits) if (nowMs > entry.reset) apiHits.delete(ip);
+}, 10 * 60 * 1000).unref();
+
 app.get("/health", async (req, res) => {
-  res.json({ ok: true, app: "NexoraMeet", emergencyStop: (await getSetting("emergency_stop", "0")) === "1" });
+  const dbOk = await pingDb();
+  const body = {
+    ok: dbOk,
+    app: "NexoraMeet",
+    emergencyStop: (await getSetting("emergency_stop", "0")) === "1",
+    db: dbOk ? "ok" : "error",
+    uptimeSec: Math.floor(process.uptime()),
+  };
+  res.status(dbOk ? 200 : 503).json(body);
 });
 
 app.use("/api/auth", authRateLimit, authRoutes);
+app.use("/api", apiRateLimit);
 app.use("/api/departments", departmentRoutes);
 app.use("/api/agents", agentRoutes);
 app.use("/api/connections", connectionRoutes);

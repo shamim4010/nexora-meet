@@ -24,7 +24,7 @@ const PHASES = [
   { done: true, label: <><b>Phase 6</b> — Memory & knowledge</> },
   { done: true, label: <><b>Phase 7</b> — Android app</> },
   { done: true, label: <><b>Phase 8</b> — Voice</> },
-  { done: false, label: <>Phase 9 — Production hardening</> },
+  { done: true, label: <><b>Phase 9</b> — Production hardening</> },
 ];
 
 export default function DashboardPage() {

@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { z } from "zod";
 import { all, get, run, audit, getSetting, setSetting } from "../db/index.js";
 import { requireAuth } from "../auth.js";
 
@@ -19,10 +20,14 @@ router.get("/providers", async (req, res) => {
   res.json({ providers });
 });
 
+const providerPatchBody = z.object({ enabled: z.boolean().optional() });
+
 router.patch("/providers/:id", async (req, res) => {
   const row = await get("SELECT * FROM ai_providers WHERE id = ?", req.params.id);
   if (!row) return res.status(404).json({ error: "Provider not found" });
-  const enabled = req.body && typeof req.body.enabled === "boolean" ? req.body.enabled : !!row.enabled;
+  const parsed = providerPatchBody.safeParse(req.body ?? {});
+  if (!parsed.success) return res.status(400).json({ error: "enabled must be a boolean." });
+  const enabled = parsed.data.enabled !== undefined ? parsed.data.enabled : !!row.enabled;
   await run("UPDATE ai_providers SET enabled = ? WHERE id = ?", enabled ? 1 : 0, row.id);
   await audit("owner", req.user.sub, enabled ? "provider.enable" : "provider.disable", row.name);
   res.json({ ok: true, enabled });
@@ -67,10 +72,14 @@ router.get("/settings", async (req, res) => {
   });
 });
 
+const settingsPatchBody = z.object({ orgName: z.string().trim().min(1).max(120).optional() });
+
 router.patch("/settings", async (req, res) => {
-  if (req.body && typeof req.body.orgName === "string" && req.body.orgName.trim()) {
-    await setSetting("org_name", req.body.orgName.trim().slice(0, 120));
-    await audit("owner", req.user.sub, "settings.org_name", req.body.orgName.trim());
+  const parsed = settingsPatchBody.safeParse(req.body ?? {});
+  if (!parsed.success) return res.status(400).json({ error: "orgName must be a non-empty string of at most 120 characters." });
+  if (parsed.data.orgName) {
+    await setSetting("org_name", parsed.data.orgName);
+    await audit("owner", req.user.sub, "settings.org_name", parsed.data.orgName);
   }
   res.json({ ok: true, orgName: await getSetting("org_name", "NexoraMeet Council") });
 });
