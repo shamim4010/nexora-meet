@@ -55,3 +55,15 @@ dialect; Claude uses the Anthropic Messages API; Gemini uses
 `generateContent`; webhooks receive `nexora.ping` / `nexora.chat` events.
 Every adapter also implements `chat()` with token-usage reporting for the
 Phase 4 meeting engine.
+
+## Agent Organization (Phase 3)
+- Agent create/update validates its links: an unknown provider, department
+  or connection is a 400, and a connection must belong to the agent's
+  provider (the provider is derived from the connection when omitted).
+- If another agent in the same department already owns the same primary
+  duty, the response still succeeds but carries a `warning` field — the
+  spec asks for unique responsibilities, and the Owner keeps final say.
+- `POST /api/agents/:id/clone` — duplicates an agent's profile and
+  permissions as "<name> (Copy)" (blocked while the emergency stop is on).
+- The web panel adds an **Organization** page: an org chart of the Owner,
+  every department, its agents, and an Unassigned group.

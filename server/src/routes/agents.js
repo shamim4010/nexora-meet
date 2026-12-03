@@ -39,11 +39,13 @@ const body = z.object({
 function shape(r) {
   const perm = get("SELECT * FROM agent_permissions WHERE agent_id = ?", r.id);
   const provider = r.provider_id ? get("SELECT id, slug, name FROM ai_providers WHERE id = ?", r.provider_id) : null;
+  const connection = r.connection_id ? get("SELECT id, label, status FROM ai_connections WHERE id = ?", r.connection_id) : null;
   const department = r.department_id ? get("SELECT id, name FROM departments WHERE id = ?", r.department_id) : null;
   return {
     id: r.id,
     displayName: r.display_name,
     provider,
+    connection: connection ? { id: connection.id, label: connection.label, status: connection.status } : null,
     connectionId: r.connection_id,
     model: r.model,
     avatar: r.avatar,
@@ -95,6 +97,31 @@ function upsertPermissions(agentId, p) {
   }
 }
 
+// Phase 3: referential checks the schema alone cannot express (SQLite
+// foreign keys are not enforced at runtime). Returns an error string, or
+// null after normalizing d.providerId from the connection when omitted.
+function validateLinks(d) {
+  if (d.providerId && !get("SELECT id FROM ai_providers WHERE id = ?", d.providerId)) return "Unknown provider.";
+  if (d.departmentId && !get("SELECT id FROM departments WHERE id = ?", d.departmentId)) return "Unknown department.";
+  if (d.connectionId) {
+    const conn = get("SELECT id, provider_id FROM ai_connections WHERE id = ?", d.connectionId);
+    if (!conn) return "Unknown connection.";
+    if (d.providerId && conn.provider_id !== d.providerId) return "That connection belongs to a different provider.";
+    if (!d.providerId) d.providerId = conn.provider_id;
+  }
+  return null;
+}
+
+// Spec: each agent must have a unique responsibility configuration. The
+// Owner keeps final authority, so a clash is a warning, never a block.
+function dutyClash({ departmentId, primaryDuty, excludeId }) {
+  if (!primaryDuty || !primaryDuty.trim()) return null;
+  const rows = all("SELECT id, display_name FROM ai_agents WHERE department_id IS ? AND LOWER(TRIM(primary_duty)) = LOWER(TRIM(?))",
+    departmentId || null, primaryDuty);
+  const other = rows.find((r) => r.id !== excludeId);
+  return other ? other.display_name : null;
+}
+
 router.get("/", (req, res) => {
   res.json({ agents: all("SELECT * FROM ai_agents ORDER BY created_at ASC").map(shape) });
 });
@@ -106,6 +133,8 @@ router.post("/", (req, res) => {
   const parsed = body.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Display name is required; other fields are optional." });
   const d = parsed.data;
+  const linkError = validateLinks(d);
+  if (linkError) return res.status(400).json({ error: linkError });
   const id = uid();
   const t = now();
   run(
@@ -118,6 +147,36 @@ router.post("/", (req, res) => {
   );
   upsertPermissions(id, d.permissions || {});
   audit("owner", req.user.sub, "agent.create", d.displayName);
+  const clash = dutyClash({ departmentId: d.departmentId || null, primaryDuty: d.primaryDuty, excludeId: id });
+  res.status(201).json({
+    agent: shape(get("SELECT * FROM ai_agents WHERE id = ?", id)),
+    ...(clash ? { warning: `"${clash}" already owns this primary duty in the same department. Responsibilities should be unique.` } : {}),
+  });
+});
+
+router.post("/:id/clone", (req, res) => {
+  if (getSetting("emergency_stop", "0") === "1") {
+    return res.status(423).json({ error: "Emergency stop is active. Resume from Settings before creating agents." });
+  }
+  const row = get("SELECT * FROM ai_agents WHERE id = ?", req.params.id);
+  if (!row) return res.status(404).json({ error: "Agent not found" });
+  const id = uid();
+  const t = now();
+  run(
+    `INSERT INTO ai_agents (id, display_name, provider_id, connection_id, model, avatar, job_title, department_id, primary_duty, secondary_duty, personality, system_instructions, capabilities, memory_enabled, availability, status, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'idle', ?, ?)`,
+    id, `${row.display_name} (Copy)`, row.provider_id, row.connection_id, row.model, row.avatar,
+    row.job_title, row.department_id, row.primary_duty, row.secondary_duty, row.personality,
+    row.system_instructions, row.capabilities, row.memory_enabled, row.availability, t, t
+  );
+  const perm = get("SELECT * FROM agent_permissions WHERE agent_id = ?", row.id);
+  if (perm) {
+    run(
+      "INSERT INTO agent_permissions (id, agent_id, tools, can_message_agents, can_create_tasks, can_use_web, requires_approval, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+      uid(), id, perm.tools, perm.can_message_agents, perm.can_create_tasks, perm.can_use_web, perm.requires_approval, t
+    );
+  }
+  audit("owner", req.user.sub, "agent.clone", `${row.display_name} -> ${row.display_name} (Copy)`);
   res.status(201).json({ agent: shape(get("SELECT * FROM ai_agents WHERE id = ?", id)) });
 });
 
@@ -128,6 +187,14 @@ router.patch("/:id", (req, res) => {
   if (!parsed.success) return res.status(400).json({ error: "Invalid fields." });
   const d = parsed.data;
   const pick = (v, cur) => (v !== undefined ? v : cur);
+  const links = {
+    providerId: pick(d.providerId, row.provider_id),
+    connectionId: pick(d.connectionId, row.connection_id),
+    departmentId: pick(d.departmentId, row.department_id),
+  };
+  const linkError = validateLinks(links);
+  if (linkError) return res.status(400).json({ error: linkError });
+  d.providerId = links.providerId; // provider may be derived from the connection
   run(
     `UPDATE ai_agents SET display_name = ?, provider_id = ?, connection_id = ?, model = ?, avatar = ?, job_title = ?, department_id = ?, primary_duty = ?, secondary_duty = ?, personality = ?, system_instructions = ?, capabilities = ?, memory_enabled = ?, availability = ?, status = ?, updated_at = ? WHERE id = ?`,
     pick(d.displayName, row.display_name), pick(d.providerId, row.provider_id), pick(d.connectionId, row.connection_id),
@@ -140,7 +207,15 @@ router.patch("/:id", (req, res) => {
   );
   if (d.permissions) upsertPermissions(row.id, d.permissions);
   audit("owner", req.user.sub, "agent.update", pick(d.displayName, row.display_name));
-  res.json({ agent: shape(get("SELECT * FROM ai_agents WHERE id = ?", row.id)) });
+  const clash = dutyClash({
+    departmentId: pick(d.departmentId, row.department_id),
+    primaryDuty: pick(d.primaryDuty, row.primary_duty),
+    excludeId: row.id,
+  });
+  res.json({
+    agent: shape(get("SELECT * FROM ai_agents WHERE id = ?", row.id)),
+    ...(clash ? { warning: `"${clash}" already owns this primary duty in the same department. Responsibilities should be unique.` } : {}),
+  });
 });
 
 router.delete("/:id", (req, res) => {

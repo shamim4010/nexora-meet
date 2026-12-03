@@ -10,6 +10,7 @@ const NAV = [
   { href: "/dashboard", icon: "📊", label: "Dashboard" },
   { href: "/members", icon: "🤖", label: "AI Members" },
   { href: "/departments", icon: "🏢", label: "Departments" },
+  { href: "/organization", icon: "🌐", label: "Organization" },
   { href: "/meetings", icon: "🏛️", label: "Meeting Rooms" },
   { href: "/tasks", icon: "✅", label: "Tasks & Projects" },
   { href: "/memory", icon: "🧠", label: "Memory & Knowledge" },

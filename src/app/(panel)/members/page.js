@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 
 const EMPTY = {
-  displayName: "", providerId: "", model: "", avatar: "🤖", jobTitle: "", departmentId: "",
+  displayName: "", providerId: "", connectionId: "", model: "", avatar: "🤖", jobTitle: "", departmentId: "",
   primaryDuty: "", secondaryDuty: "", personality: "", systemInstructions: "",
   capabilities: "", memoryEnabled: true, availability: "available",
   canMessageAgents: false, canCreateTasks: false, canUseWeb: false, requiresApproval: true, tools: "",
@@ -16,16 +16,19 @@ export default function MembersPage() {
   const [agents, setAgents] = useState([]);
   const [providers, setProviders] = useState([]);
   const [departments, setDepartments] = useState([]);
+  const [connections, setConnections] = useState([]);
   const [form, setForm] = useState(null); // null = closed, object = open (with optional id)
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
 
   async function load() {
     try {
-      const [a, p, d] = await Promise.all([api("/api/agents"), api("/api/providers"), api("/api/departments")]);
+      const [a, p, d, c] = await Promise.all([api("/api/agents"), api("/api/providers"), api("/api/departments"), api("/api/connections")]);
       setAgents(a.agents);
       setProviders(p.providers);
       setDepartments(d.departments);
+      setConnections(c.connections);
     } catch (e) {
       setError(e.message);
     }
@@ -41,6 +44,7 @@ export default function MembersPage() {
       id: agent.id,
       displayName: agent.displayName,
       providerId: agent.provider ? agent.provider.id : "",
+      connectionId: agent.connection ? agent.connection.id : "",
       model: agent.model || "",
       avatar: agent.avatar || "🤖",
       jobTitle: agent.jobTitle || "",
@@ -68,6 +72,7 @@ export default function MembersPage() {
     const payload = {
       displayName: form.displayName,
       providerId: form.providerId || null,
+      connectionId: form.connectionId || null,
       model: form.model || null,
       avatar: form.avatar || null,
       jobTitle: form.jobTitle || null,
@@ -88,14 +93,25 @@ export default function MembersPage() {
       },
     };
     try {
-      if (form.id) await api("/api/agents/" + form.id, { method: "PATCH", body: JSON.stringify(payload) });
-      else await api("/api/agents", { method: "POST", body: JSON.stringify(payload) });
+      const r = form.id
+        ? await api("/api/agents/" + form.id, { method: "PATCH", body: JSON.stringify(payload) })
+        : await api("/api/agents", { method: "POST", body: JSON.stringify(payload) });
       setForm(null);
+      setNotice(r.warning || "");
       await load();
     } catch (err) {
       setError(err.message);
     }
     setBusy(false);
+  }
+
+  async function clone(agent) {
+    try {
+      await api("/api/agents/" + agent.id + "/clone", { method: "POST" });
+      await load();
+    } catch (e) {
+      setError(e.message);
+    }
   }
 
   async function remove(agent) {
@@ -122,12 +138,13 @@ export default function MembersPage() {
       </div>
 
       {error && !form && <p className="mb-4 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">{error}</p>}
+      {notice && <p className="mb-4 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">{notice}</p>}
 
       {agents.length === 0 ? (
         <div className="glass rounded-2xl p-10 text-center">
           <p className="text-4xl">🤖</p>
           <p className="mt-3 font-display text-lg font-bold">No agents yet</p>
-          <p className="mx-auto mt-1 max-w-md text-sm text-muted">Add your first AI member: pick a provider, give it a name, a department, a job title and clear duties. Provider API connections arrive in Phase 2.</p>
+          <p className="mx-auto mt-1 max-w-md text-sm text-muted">Add your first AI member: connect a provider in Integrations, then assign it here with its connection, model, department, job title and clear duties.</p>
           <button onClick={openCreate} className="mt-5 rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-black hover:brightness-110">Create the first agent</button>
         </div>
       ) : (
@@ -148,12 +165,14 @@ export default function MembersPage() {
               </div>
               <dl className="mt-4 space-y-1.5 text-sm">
                 <div className="flex gap-2"><dt className="w-24 shrink-0 text-muted">Provider</dt><dd>{a.provider ? a.provider.name : "—"}{a.model ? ` · ${a.model}` : ""}</dd></div>
+                {a.connection && <div className="flex gap-2"><dt className="w-24 shrink-0 text-muted">Connection</dt><dd>{a.connection.label} <span className={a.connection.status === "ok" ? "text-primary" : "text-muted"}>({a.connection.status})</span></dd></div>}
                 <div className="flex gap-2"><dt className="w-24 shrink-0 text-muted">Department</dt><dd>{a.department ? a.department.name : "—"}</dd></div>
                 <div className="flex gap-2"><dt className="w-24 shrink-0 text-muted">Primary duty</dt><dd className="line-clamp-2">{a.primaryDuty || "—"}</dd></div>
                 <div className="flex gap-2"><dt className="w-24 shrink-0 text-muted">Usage</dt><dd>{a.stats.runs} runs · {a.stats.tokens.toLocaleString()} tokens · ${Number(a.stats.cost).toFixed(2)}</dd></div>
               </dl>
               <div className="mt-4 flex gap-2">
                 <button onClick={() => openEdit(a)} className="flex-1 rounded-xl border border-line py-2 text-sm font-medium hover:border-primary/50">Edit</button>
+                <button onClick={() => clone(a)} className="rounded-xl border border-line px-3 py-2 text-sm font-medium hover:border-primary/50">Clone</button>
                 <button onClick={() => remove(a)} className="rounded-xl border border-line px-3 py-2 text-sm text-red-300 hover:border-red-400/40">Delete</button>
               </div>
             </article>
@@ -180,14 +199,32 @@ export default function MembersPage() {
               </div>
               <div>
                 <label className={label}>PROVIDER</label>
-                <select value={form.providerId} onChange={(e) => setForm({ ...form, providerId: e.target.value })} className={field}>
+                <select value={form.providerId} onChange={(e) => setForm({ ...form, providerId: e.target.value, connectionId: "", model: "" })} className={field}>
                   <option value="">Select provider…</option>
                   {providers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                 </select>
               </div>
               <div>
+                <label className={label}>CONNECTION</label>
+                <select value={form.connectionId} onChange={(e) => setForm({ ...form, connectionId: e.target.value, model: "" })} className={field} disabled={!form.providerId}>
+                  <option value="">No connection (assign later)…</option>
+                  {connections.filter((c) => c.providerId === form.providerId).map((c) => (
+                    <option key={c.id} value={c.id}>{c.label} ({c.status})</option>
+                  ))}
+                </select>
+                {form.providerId && connections.filter((c) => c.providerId === form.providerId).length === 0 && (
+                  <p className="mt-1 text-[11px] text-muted">No connections for this provider yet — add one in Integrations.</p>
+                )}
+              </div>
+              <div>
                 <label className={label}>MODEL</label>
-                <input value={form.model} onChange={(e) => setForm({ ...form, model: e.target.value })} className={field} placeholder="e.g. gpt-4o, gemini-2.0-flash…" />
+                <input value={form.model} onChange={(e) => setForm({ ...form, model: e.target.value })} className={field} placeholder="e.g. gpt-4o, gemini-2.0-flash…" list="agent-model-options" />
+                <datalist id="agent-model-options">
+                  {(connections.find((c) => c.id === form.connectionId)?.models || []).map((m) => <option key={m.id} value={m.id} />)}
+                </datalist>
+                {form.connectionId && (connections.find((c) => c.id === form.connectionId)?.models || []).length > 0 && (
+                  <p className="mt-1 text-[11px] text-muted">Suggestions come from the connection's tested model list — or type any model name.</p>
+                )}
               </div>
               <div>
                 <label className={label}>JOB TITLE</label>
