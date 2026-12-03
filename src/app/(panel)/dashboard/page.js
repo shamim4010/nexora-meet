@@ -22,7 +22,7 @@ const PHASES = [
   { done: true, label: <><b>Phase 4</b> — Meeting engine</> },
   { done: true, label: <><b>Phase 5</b> — Task automation & approvals</> },
   { done: true, label: <><b>Phase 6</b> — Memory & knowledge</> },
-  { done: false, label: <>Phase 7 — Android app</> },
+  { done: true, label: <><b>Phase 7</b> — Android app</> },
   { done: false, label: <>Phase 8 — Voice</> },
   { done: false, label: <>Phase 9 — Production hardening</> },
 ];
