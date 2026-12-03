@@ -1,0 +1,32 @@
+@import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&family=Hind+Siliguri:wght@400;500;600;700&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+body {
+  background: #080B0A;
+  color: #F5F7F6;
+}
+
+.glass {
+  background: rgba(17, 23, 20, 0.72);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(0, 229, 139, 0.14);
+}
+
+.glow {
+  box-shadow: 0 0 42px rgba(0, 229, 139, 0.12);
+}
+
+::-webkit-scrollbar { width: 9px; height: 9px; }
+::-webkit-scrollbar-thumb { background: #22302A; border-radius: 99px; }
+::-webkit-scrollbar-track { background: transparent; }
+
+input, select, textarea {
+  outline: none;
+}
+input:focus, select:focus, textarea:focus {
+  border-color: rgba(0, 229, 139, 0.55) !important;
+  box-shadow: 0 0 0 3px rgba(0, 229, 139, 0.12);
+}

@@ -1,0 +1,289 @@
+// NexoraMeet canonical data model (design source of truth).
+// Production target: PostgreSQL via Prisma. The Phase 1 runtime uses the
+// mirrored SQLite schema in server/src/db/schema.sql so the app runs with
+// zero paid infrastructure; tables and columns match 1:1.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(uuid())
+  name         String
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  role         String   @default("SUPER_OWNER")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@map("users")
+}
+
+model AiProvider {
+  id        String   @id @default(uuid())
+  slug      String   @unique
+  name      String
+  kind      String   @default("api")
+  baseUrl   String?  @map("base_url")
+  enabled   Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  connections AiConnection[]
+  agents      AiAgent[]
+
+  @@map("ai_providers")
+}
+
+model AiConnection {
+  id            String    @id @default(uuid())
+  providerId    String    @map("provider_id")
+  label         String
+  secretEnc     String?   @map("secret_enc") // AES-256-GCM ciphertext only
+  status        String    @default("untested")
+  lastCheckedAt DateTime? @map("last_checked_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  provider AiProvider @relation(fields: [providerId], references: [id])
+
+  @@map("ai_connections")
+}
+
+model Department {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  description String?
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  agents AiAgent[]
+  tasks  Task[]
+
+  @@map("departments")
+}
+
+model AiAgent {
+  id                 String   @id @default(uuid())
+  displayName        String   @map("display_name")
+  providerId         String?  @map("provider_id")
+  connectionId       String?  @map("connection_id")
+  model              String?
+  avatar             String?
+  jobTitle           String?  @map("job_title")
+  departmentId       String?  @map("department_id")
+  primaryDuty        String?  @map("primary_duty")
+  secondaryDuty      String?  @map("secondary_duty")
+  personality        String?
+  systemInstructions String?  @map("system_instructions")
+  capabilities       String   @default("[]")
+  memoryEnabled      Boolean  @default(true) @map("memory_enabled")
+  availability       String   @default("available")
+  status             String   @default("idle")
+  totalRuns          Int      @default(0) @map("total_runs")
+  totalTokens        Int      @default(0) @map("total_tokens")
+  totalCost          Float    @default(0) @map("total_cost")
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  provider    AiProvider?      @relation(fields: [providerId], references: [id])
+  department  Department?      @relation(fields: [departmentId], references: [id])
+  permissions AgentPermission?
+
+  @@map("ai_agents")
+}
+
+model AgentRole {
+  id        String   @id @default(uuid())
+  agentId   String   @map("agent_id")
+  title     String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("agent_roles")
+}
+
+model AgentPermission {
+  id              String   @id @default(uuid())
+  agentId         String   @unique @map("agent_id")
+  tools           String   @default("[]")
+  canMessageAgents Boolean @default(false) @map("can_message_agents")
+  canCreateTasks  Boolean  @default(false) @map("can_create_tasks")
+  canUseWeb       Boolean  @default(false) @map("can_use_web")
+  requiresApproval Boolean @default(true) @map("requires_approval")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  agent AiAgent @relation(fields: [agentId], references: [id])
+
+  @@map("agent_permissions")
+}
+
+model Meeting {
+  id             String    @id @default(uuid())
+  title          String
+  mode           String    @default("open")
+  objective      String?
+  status         String    @default("scheduled")
+  maxRounds      Int       @default(5) @map("max_rounds")
+  maxResponses   Int       @default(50) @map("max_responses")
+  maxDurationSec Int       @default(1800) @map("max_duration_sec")
+  tokenBudget    Int       @default(100000) @map("token_budget")
+  maxConcurrent  Int       @default(3) @map("max_concurrent")
+  summary        String?
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+  endedAt        DateTime? @map("ended_at")
+
+  @@map("meetings")
+}
+
+model MeetingMember {
+  id        String   @id @default(uuid())
+  meetingId String   @map("meeting_id")
+  agentId   String   @map("agent_id")
+  joinedAt  DateTime @default(now()) @map("joined_at")
+
+  @@unique([meetingId, agentId])
+  @@map("meeting_members")
+}
+
+model Message {
+  id         String   @id @default(uuid())
+  meetingId  String   @map("meeting_id")
+  senderType String   @map("sender_type")
+  senderId   String?  @map("sender_id")
+  body       String
+  kind       String   @default("message")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@map("messages")
+}
+
+model AgentRun {
+  id               String    @id @default(uuid())
+  agentId          String    @map("agent_id")
+  meetingId        String?   @map("meeting_id")
+  taskId           String?   @map("task_id")
+  status           String    @default("running")
+  promptTokens     Int       @default(0) @map("prompt_tokens")
+  completionTokens Int       @default(0) @map("completion_tokens")
+  cost             Float     @default(0)
+  error            String?
+  startedAt        DateTime  @default(now()) @map("started_at")
+  finishedAt       DateTime? @map("finished_at")
+
+  @@map("agent_runs")
+}
+
+model DiscussionRound {
+  id        String   @id @default(uuid())
+  meetingId String   @map("meeting_id")
+  roundNo   Int      @map("round_no")
+  status    String   @default("open")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("discussion_rounds")
+}
+
+model Task {
+  id               String    @id @default(uuid())
+  title            String
+  description      String?
+  priority         String    @default("medium")
+  status           String    @default("pending")
+  departmentId     String?   @map("department_id")
+  deadline         DateTime?
+  deliverables     String?
+  requiresApproval Boolean   @default(false) @map("requires_approval")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  department Department? @relation(fields: [departmentId], references: [id])
+
+  @@map("tasks")
+}
+
+model TaskAssignment {
+  id        String   @id @default(uuid())
+  taskId    String   @map("task_id")
+  agentId   String   @map("agent_id")
+  role      String   @default("executor")
+  status    String   @default("assigned")
+  report    String?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@unique([taskId, agentId])
+  @@map("task_assignments")
+}
+
+model Memory {
+  id        String   @id @default(uuid())
+  scope     String // agent | shared | meeting
+  agentId   String?  @map("agent_id")
+  meetingId String?  @map("meeting_id")
+  title     String
+  content   String
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("memories")
+}
+
+model KnowledgeFile {
+  id         String   @id @default(uuid())
+  name       String
+  mime       String?
+  size       Int      @default(0)
+  storageKey String?  @map("storage_key")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@map("knowledge_files")
+}
+
+model Approval {
+  id        String    @id @default(uuid())
+  agentId   String?   @map("agent_id")
+  action    String
+  detail    String?
+  status    String    @default("pending")
+  createdAt DateTime  @default(now()) @map("created_at")
+  decidedAt DateTime? @map("decided_at")
+
+  @@map("approvals")
+}
+
+model UsageLog {
+  id               String   @id @default(uuid())
+  providerId       String?  @map("provider_id")
+  agentId          String?  @map("agent_id")
+  model            String?
+  promptTokens     Int      @default(0) @map("prompt_tokens")
+  completionTokens Int      @default(0) @map("completion_tokens")
+  cost             Float    @default(0)
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  @@map("usage_logs")
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  actor     String
+  actorId   String?  @map("actor_id")
+  action    String
+  detail    String?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("audit_logs")
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  title     String
+  body      String?
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("notifications")
+}

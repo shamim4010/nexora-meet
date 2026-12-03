@@ -1,0 +1,71 @@
+import express from "express";
+import cors from "cors";
+import { createServer } from "node:http";
+import { Server } from "socket.io";
+import { initDb, getSetting } from "./db/index.js";
+import { verifySocketToken } from "./auth.js";
+import { seed } from "./seed.js";
+import authRoutes from "./routes/auth.js";
+import departmentRoutes from "./routes/departments.js";
+import agentRoutes from "./routes/agents.js";
+import platformRoutes from "./routes/platform.js";
+
+initDb();
+seed();
+
+const app = express();
+const clientUrl = process.env.CLIENT_URL || "http://localhost:3000";
+app.use(cors({ origin: clientUrl, credentials: true }));
+app.use(express.json({ limit: "1mb" }));
+
+// Simple in-memory rate limit for auth endpoints (per IP, 15 min window).
+const attempts = new Map();
+function authRateLimit(req, res, next) {
+  const key = req.ip || "unknown";
+  const windowMs = 15 * 60 * 1000;
+  const entry = attempts.get(key) || { count: 0, reset: Date.now() + windowMs };
+  if (Date.now() > entry.reset) {
+    entry.count = 0;
+    entry.reset = Date.now() + windowMs;
+  }
+  entry.count += 1;
+  attempts.set(key, entry);
+  if (entry.count > 60) return res.status(429).json({ error: "Too many attempts. Try again later." });
+  next();
+}
+
+app.get("/health", (req, res) => {
+  res.json({ ok: true, app: "NexoraMeet", emergencyStop: getSetting("emergency_stop", "0") === "1" });
+});
+
+app.use("/api/auth", authRateLimit, authRoutes);
+app.use("/api/departments", departmentRoutes);
+app.use("/api/agents", agentRoutes);
+app.use("/api", platformRoutes);
+
+app.use((req, res) => res.status(404).json({ error: "Not found" }));
+app.use((err, req, res, next) => {
+  console.error(err);
+  res.status(500).json({ error: "Internal server error" });
+});
+
+const httpServer = createServer(app);
+const io = new Server(httpServer, { cors: { origin: clientUrl, credentials: true } });
+
+io.use((socket, next) => {
+  const token = socket.handshake.auth && socket.handshake.auth.token;
+  const user = token ? verifySocketToken(token) : null;
+  if (!user) return next(new Error("Unauthorized"));
+  socket.user = user;
+  next();
+});
+
+io.on("connection", (socket) => {
+  socket.emit("council:ready", { user: socket.user.email, emergencyStop: getSetting("emergency_stop", "0") === "1" });
+  socket.on("council:ping", () => socket.emit("council:pong", { at: new Date().toISOString() }));
+});
+
+const port = Number(process.env.PORT || 4000);
+httpServer.listen(port, () => {
+  console.log(`NexoraMeet server listening on :${port}`);
+});

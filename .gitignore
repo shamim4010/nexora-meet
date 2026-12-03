@@ -1,0 +1,14 @@
+node_modules/
+.next/
+out/
+dist/
+data/
+*.db
+*.db-journal
+.env
+.env.local
+.env.*.local
+server/.env
+server/data/
+.DS_Store
+*.log
