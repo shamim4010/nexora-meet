@@ -1,52 +1,95 @@
-import { DatabaseSync } from "node:sqlite";
 import { readFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
 
+// Dual-engine data layer with one async interface:
+// - DATABASE_URL set  -> PostgreSQL (Neon in production). SQL is written
+//   once with ? placeholders and translated to $1..$n here.
+// - DATABASE_URL unset -> local SQLite file (development only).
+// The schema (schema.sql) is valid in both engines.
 const here = dirname(fileURLToPath(import.meta.url));
-const dataDir = join(here, "..", "..", "data");
-mkdirSync(dataDir, { recursive: true });
+const usePg = !!process.env.DATABASE_URL;
 
-const dbPath = process.env.DATABASE_FILE || join(dataDir, "nexora.db");
-export const db = new DatabaseSync(dbPath);
+let pool = null;
+let sqlite = null;
 
-export function initDb() {
-  const sql = readFileSync(join(here, "schema.sql"), "utf8");
-  db.exec(sql);
-  migrate();
+if (usePg) {
+  const { default: pg } = await import("pg");
+  // Postgres returns int8/numeric as strings by default; the app expects
+  // numbers (SQLite semantics), so parse them.
+  pg.types.setTypeParser(20, (v) => (v === null ? null : Number(v)));
+  pg.types.setTypeParser(1700, (v) => (v === null ? null : Number(v)));
+  pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
+} else {
+  const { DatabaseSync } = await import("node:sqlite");
+  const dataDir = join(here, "..", "..", "data");
+  mkdirSync(dataDir, { recursive: true });
+  const dbPath = process.env.DATABASE_FILE || join(dataDir, "nexora.db");
+  sqlite = new DatabaseSync(dbPath);
 }
 
-// Additive migrations for databases created before a column existed.
-// CREATE TABLE IF NOT EXISTS does not alter existing tables, so Phase 2
-// columns are added here when missing.
-function migrate() {
-  const cols = db.prepare("PRAGMA table_info(ai_connections)").all().map((c) => c.name);
-  const add = (name, ddl) => {
-    if (!cols.includes(name)) db.exec(`ALTER TABLE ai_connections ADD COLUMN ${ddl}`);
-  };
-  add("secret_last4", "secret_last4 TEXT");
-  add("base_url", "base_url TEXT");
-  add("models_json", "models_json TEXT");
-  add("last_error", "last_error TEXT");
+function translate(sql) {
+  let i = 0;
+  return sql.replace(/\?/g, () => `$${++i}`);
+}
+
+export async function run(sql, ...params) {
+  if (pool) {
+    const r = await pool.query(translate(sql), params);
+    return { changes: r.rowCount };
+  }
+  return sqlite.prepare(sql).run(...params);
+}
+
+export async function get(sql, ...params) {
+  if (pool) {
+    const r = await pool.query(translate(sql), params);
+    return r.rows[0];
+  }
+  return sqlite.prepare(sql).get(...params);
+}
+
+export async function all(sql, ...params) {
+  if (pool) {
+    const r = await pool.query(translate(sql), params);
+    return r.rows;
+  }
+  return sqlite.prepare(sql).all(...params);
+}
+
+export async function initDb() {
+  const sql = readFileSync(join(here, "schema.sql"), "utf8");
+  if (pool) {
+    await pool.query(sql);
+    // Phase 2 columns, for databases created before they existed.
+    for (const ddl of [
+      "ALTER TABLE ai_connections ADD COLUMN IF NOT EXISTS secret_last4 TEXT",
+      "ALTER TABLE ai_connections ADD COLUMN IF NOT EXISTS base_url TEXT",
+      "ALTER TABLE ai_connections ADD COLUMN IF NOT EXISTS models_json TEXT",
+      "ALTER TABLE ai_connections ADD COLUMN IF NOT EXISTS last_error TEXT",
+    ]) {
+      await pool.query(ddl);
+    }
+  } else {
+    sqlite.exec(sql);
+    const cols = sqlite.prepare("PRAGMA table_info(ai_connections)").all().map((c) => c.name);
+    const add = (name, ddl) => {
+      if (!cols.includes(name)) sqlite.exec(`ALTER TABLE ai_connections ADD COLUMN ${ddl}`);
+    };
+    add("secret_last4", "secret_last4 TEXT");
+    add("base_url", "base_url TEXT");
+    add("models_json", "models_json TEXT");
+    add("last_error", "last_error TEXT");
+  }
 }
 
 export const uid = () => randomUUID();
 export const now = () => new Date().toISOString();
 
-export function run(sql, ...params) {
-  return db.prepare(sql).run(...params);
-}
-export function get(sql, ...params) {
-  return db.prepare(sql).get(...params);
-}
-export function all(sql, ...params) {
-  return db.prepare(sql).all(...params);
-}
-
-export function audit(actor, actorId, action, detail) {
+export async function audit(actor, actorId, action, detail) {
   try {
-    run(
+    await run(
       "INSERT INTO audit_logs (id, actor, actor_id, action, detail, created_at) VALUES (?, ?, ?, ?, ?, ?)",
       uid(), actor, actorId || null, action, detail || null, now()
     );
@@ -55,12 +98,13 @@ export function audit(actor, actorId, action, detail) {
   }
 }
 
-export function getSetting(key, fallback) {
-  const row = get("SELECT value FROM app_settings WHERE key = ?", key);
+export async function getSetting(key, fallback) {
+  const row = await get("SELECT value FROM app_settings WHERE key = ?", key);
   return row ? row.value : fallback;
 }
-export function setSetting(key, value) {
-  run(
+
+export async function setSetting(key, value) {
+  await run(
     "INSERT INTO app_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
     key, value
   );

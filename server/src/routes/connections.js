@@ -36,13 +36,13 @@ const JOIN =
   "SELECT c.*, p.slug AS provider_slug, p.name AS provider_name, p.kind AS provider_kind, p.base_url AS provider_base_url " +
   "FROM ai_connections c JOIN ai_providers p ON p.id = c.provider_id";
 
-router.get("/", (req, res) => {
-  res.json({ connections: all(`${JOIN} ORDER BY c.created_at ASC`).map(serialize) });
+router.get("/", async (req, res) => {
+  res.json({ connections: (await all(`${JOIN} ORDER BY c.created_at ASC`)).map(serialize) });
 });
 
-router.post("/", (req, res) => {
+router.post("/", async (req, res) => {
   const { providerId, label, apiKey, baseUrl } = req.body || {};
-  const provider = get("SELECT * FROM ai_providers WHERE id = ?", providerId);
+  const provider = await get("SELECT * FROM ai_providers WHERE id = ?", providerId);
   if (!provider) return res.status(400).json({ error: "Unknown provider." });
 
   const isWebhook = provider.slug === "webhook";
@@ -64,16 +64,16 @@ router.post("/", (req, res) => {
 
   const id = uid();
   const ts = now();
-  run(
+  await run(
     "INSERT INTO ai_connections (id, provider_id, label, secret_enc, secret_last4, base_url, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'untested', ?, ?)",
     id, provider.id, cleanLabel, secretEnc, cleanKey ? last4(cleanKey) : null, cleanBase, ts, ts
   );
-  audit("owner", req.user.sub, "connection.create", `${provider.name} / ${cleanLabel}`);
-  res.status(201).json({ connection: serialize(get(`${JOIN} WHERE c.id = ?`, id)) });
+  await audit("owner", req.user.sub, "connection.create", `${provider.name} / ${cleanLabel}`);
+  res.status(201).json({ connection: serialize(await get(`${JOIN} WHERE c.id = ?`, id)) });
 });
 
-router.patch("/:id", (req, res) => {
-  const row = get("SELECT * FROM ai_connections WHERE id = ?", req.params.id);
+router.patch("/:id", async (req, res) => {
+  const row = await get("SELECT * FROM ai_connections WHERE id = ?", req.params.id);
   if (!row) return res.status(404).json({ error: "Connection not found" });
   const { label, apiKey, baseUrl } = req.body || {};
 
@@ -98,34 +98,34 @@ router.patch("/:id", (req, res) => {
   }
   if (nextBase !== row.base_url) resetTest = true;
 
-  run(
+  await run(
     "UPDATE ai_connections SET label = ?, base_url = ?, secret_enc = ?, secret_last4 = ?, status = ?, models_json = ?, last_error = NULL, updated_at = ? WHERE id = ?",
     nextLabel, nextBase, secretEnc, secretLast4,
     resetTest ? "untested" : row.status,
     resetTest ? null : row.models_json,
     now(), row.id
   );
-  audit("owner", req.user.sub, "connection.update", row.label);
-  res.json({ connection: serialize(get(`${JOIN} WHERE c.id = ?`, row.id)) });
+  await audit("owner", req.user.sub, "connection.update", row.label);
+  res.json({ connection: serialize(await get(`${JOIN} WHERE c.id = ?`, row.id)) });
 });
 
-router.delete("/:id", (req, res) => {
-  const row = get("SELECT * FROM ai_connections WHERE id = ?", req.params.id);
+router.delete("/:id", async (req, res) => {
+  const row = await get("SELECT * FROM ai_connections WHERE id = ?", req.params.id);
   if (!row) return res.status(404).json({ error: "Connection not found" });
-  run("DELETE FROM ai_connections WHERE id = ?", row.id);
-  audit("owner", req.user.sub, "connection.delete", row.label);
+  await run("DELETE FROM ai_connections WHERE id = ?", row.id);
+  await audit("owner", req.user.sub, "connection.delete", row.label);
   res.json({ ok: true });
 });
 
 router.post("/:id/test", async (req, res) => {
-  const row = get(`${JOIN} WHERE c.id = ?`, req.params.id);
+  const row = await get(`${JOIN} WHERE c.id = ?`, req.params.id);
   if (!row) return res.status(404).json({ error: "Connection not found" });
 
   let apiKey = null;
   try {
     apiKey = row.secret_enc ? decryptSecret(row.secret_enc) : null;
   } catch (e) {
-    run("UPDATE ai_connections SET status = 'error', last_error = ?, last_checked_at = ?, updated_at = ? WHERE id = ?",
+    await run("UPDATE ai_connections SET status = 'error', last_error = ?, last_checked_at = ?, updated_at = ? WHERE id = ?",
       "Stored secret could not be decrypted. Re-enter the API key.", now(), now(), row.id);
     return res.status(500).json({ error: "Stored secret could not be decrypted. Re-enter the API key." });
   }
@@ -133,18 +133,18 @@ router.post("/:id/test", async (req, res) => {
   const conn = { apiKey, baseUrl: row.base_url || row.provider_base_url || null };
   try {
     const { models } = await testConnection(row.provider_slug, conn);
-    run(
+    await run(
       "UPDATE ai_connections SET status = 'ok', last_error = NULL, models_json = ?, last_checked_at = ?, updated_at = ? WHERE id = ?",
       JSON.stringify(models), now(), now(), row.id
     );
-    audit("owner", req.user.sub, "connection.test_ok", `${row.provider_name} / ${row.label}: ${models.length} models`);
-    res.json({ ok: true, connection: serialize(get(`${JOIN} WHERE c.id = ?`, row.id)) });
+    await audit("owner", req.user.sub, "connection.test_ok", `${row.provider_name} / ${row.label}: ${models.length} models`);
+    res.json({ ok: true, connection: serialize(await get(`${JOIN} WHERE c.id = ?`, row.id)) });
   } catch (e) {
     const message = String(e.message || "Connection test failed.").slice(0, 300);
-    run("UPDATE ai_connections SET status = 'error', last_error = ?, last_checked_at = ?, updated_at = ? WHERE id = ?",
+    await run("UPDATE ai_connections SET status = 'error', last_error = ?, last_checked_at = ?, updated_at = ? WHERE id = ?",
       message, now(), now(), row.id);
-    audit("owner", req.user.sub, "connection.test_error", `${row.provider_name} / ${row.label}: ${message}`);
-    res.json({ ok: false, error: message, connection: serialize(get(`${JOIN} WHERE c.id = ?`, row.id)) });
+    await audit("owner", req.user.sub, "connection.test_error", `${row.provider_name} / ${row.label}: ${message}`);
+    res.json({ ok: false, error: message, connection: serialize(await get(`${JOIN} WHERE c.id = ?`, row.id)) });
   }
 });
 

@@ -1,4 +1,5 @@
 import express from "express";
+import "express-async-errors";
 import cors from "cors";
 import { createServer } from "node:http";
 import { Server } from "socket.io";
@@ -11,8 +12,8 @@ import agentRoutes from "./routes/agents.js";
 import connectionRoutes from "./routes/connections.js";
 import platformRoutes from "./routes/platform.js";
 
-initDb();
-seed();
+await initDb();
+await seed();
 
 const app = express();
 const clientUrl = process.env.CLIENT_URL || "http://localhost:3000";
@@ -35,8 +36,8 @@ function authRateLimit(req, res, next) {
   next();
 }
 
-app.get("/health", (req, res) => {
-  res.json({ ok: true, app: "NexoraMeet", emergencyStop: getSetting("emergency_stop", "0") === "1" });
+app.get("/health", async (req, res) => {
+  res.json({ ok: true, app: "NexoraMeet", emergencyStop: (await getSetting("emergency_stop", "0")) === "1" });
 });
 
 app.use("/api/auth", authRateLimit, authRoutes);
@@ -62,8 +63,8 @@ io.use((socket, next) => {
   next();
 });
 
-io.on("connection", (socket) => {
-  socket.emit("council:ready", { user: socket.user.email, emergencyStop: getSetting("emergency_stop", "0") === "1" });
+io.on("connection", async (socket) => {
+  socket.emit("council:ready", { user: socket.user.email, emergencyStop: (await getSetting("emergency_stop", "0")) === "1" });
   socket.on("council:ping", () => socket.emit("council:pong", { at: new Date().toISOString() }));
 });
 

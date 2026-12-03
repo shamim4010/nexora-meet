@@ -20,17 +20,17 @@ const PROVIDERS = [
   ["webhook", "Custom Agent Webhook", "webhook", null],
 ];
 
-export function seed() {
-  const deptCount = get("SELECT COUNT(*) AS c FROM departments");
+export async function seed() {
+  const deptCount = await get("SELECT COUNT(*) AS c FROM departments");
   if (!deptCount || deptCount.c === 0) {
     for (const [name, description] of DEPARTMENTS) {
-      run("INSERT INTO departments (id, name, description, created_at) VALUES (?, ?, ?, ?)", uid(), name, description, now());
+      await run("INSERT INTO departments (id, name, description, created_at) VALUES (?, ?, ?, ?)", uid(), name, description, now());
     }
   }
-  const provCount = get("SELECT COUNT(*) AS c FROM ai_providers");
+  const provCount = await get("SELECT COUNT(*) AS c FROM ai_providers");
   if (!provCount || provCount.c === 0) {
     for (const [slug, name, kind, baseUrl] of PROVIDERS) {
-      run("INSERT INTO ai_providers (id, slug, name, kind, base_url, enabled, created_at) VALUES (?, ?, ?, ?, ?, 1, ?)", uid(), slug, name, kind, baseUrl, now());
+      await run("INSERT INTO ai_providers (id, slug, name, kind, base_url, enabled, created_at) VALUES (?, ?, ?, ?, ?, 1, ?)", uid(), slug, name, kind, baseUrl, now());
     }
   }
 }
