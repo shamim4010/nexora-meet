@@ -21,7 +21,7 @@ const PHASES = [
   { done: true, label: <><b>Phase 3</b> — Agent organization (profiles, departments & permissions)</> },
   { done: true, label: <><b>Phase 4</b> — Meeting engine</> },
   { done: true, label: <><b>Phase 5</b> — Task automation & approvals</> },
-  { done: false, label: <>Phase 6 — Memory & knowledge</> },
+  { done: true, label: <><b>Phase 6</b> — Memory & knowledge</> },
   { done: false, label: <>Phase 7 — Android app</> },
   { done: false, label: <>Phase 8 — Voice</> },
   { done: false, label: <>Phase 9 — Production hardening</> },

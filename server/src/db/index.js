@@ -71,6 +71,8 @@ export async function initDb() {
       // Phase 5 columns (task workflow + dependencies).
       "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS workflow TEXT NOT NULL DEFAULT 'parallel'",
       "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS depends_on_task_id TEXT",
+      // Phase 6 column (uploaded knowledge text lives in the DB).
+      "ALTER TABLE knowledge_files ADD COLUMN IF NOT EXISTS content TEXT",
     ]) {
       await pool.query(ddl);
     }
@@ -91,6 +93,9 @@ export async function initDb() {
     };
     addTask("workflow", "workflow TEXT NOT NULL DEFAULT 'parallel'");
     addTask("depends_on_task_id", "depends_on_task_id TEXT");
+    // Phase 6 column (uploaded knowledge text lives in the DB).
+    const knowledgeCols = sqlite.prepare("PRAGMA table_info(knowledge_files)").all().map((c) => c.name);
+    if (!knowledgeCols.includes("content")) sqlite.exec("ALTER TABLE knowledge_files ADD COLUMN content TEXT");
   }
 }
 

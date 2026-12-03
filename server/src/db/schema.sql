@@ -187,6 +187,7 @@ CREATE TABLE IF NOT EXISTS knowledge_files (
   mime TEXT,
   size INTEGER NOT NULL DEFAULT 0,
   storage_key TEXT,
+  content TEXT, -- uploaded document text (Phase 6); stored in DB, storage_key = 'db'
   created_at TEXT NOT NULL
 );
 

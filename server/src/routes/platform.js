@@ -31,9 +31,7 @@ router.patch("/providers/:id", async (req, res) => {
 // ---- Read-only lists for later-phase modules (tables exist from Phase 1) ----
 // Meetings are owned by routes/meetings.js (Phase 4) — no stub here.
 // Tasks and approvals are owned by routes/tasks.js (Phase 5) — no stubs here.
-router.get("/memories", async (req, res) => {
-  res.json({ memories: await all("SELECT * FROM memories ORDER BY created_at DESC") });
-});
+// Memories and knowledge are owned by routes/memory.js (Phase 6) — no stub here.
 
 // ---- Dashboard stats ----
 router.get("/stats", async (req, res) => {

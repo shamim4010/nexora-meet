@@ -2,6 +2,7 @@ import { all, get, run, uid, now, getSetting } from "./db/index.js";
 import { decryptSecret } from "./crypto.js";
 import { getAdapter } from "./providers/index.js";
 import { emitToMeeting } from "./realtime.js";
+import { retrieveForAgent, captureMeetingMemory } from "./memoryLib.js";
 
 // Meeting discussion engine (Phase 4).
 //
@@ -240,7 +241,16 @@ async function agentTurn(meetingId, agentRow, roundNo) {
 
   try {
     const transcript = await loadTranscript(meetingId, 40);
-    const system = buildSystemPrompt(meeting, { ...agent, department_name: agentRow.department_name }, roundNo);
+    // Phase 6: append the memory this agent is allowed to see (its own
+    // private rows, shared rows, this meeting's rows, knowledge files).
+    const memBlock = await retrieveForAgent({
+      agent,
+      query: `${meeting.title} ${meeting.objective || ""}`,
+      meetingId,
+    });
+    const system =
+      buildSystemPrompt(meeting, { ...agent, department_name: agentRow.department_name }, roundNo) +
+      (memBlock ? `\n\n${memBlock}` : "");
     const messages = buildChatMessages(transcript, agent, meeting);
     const { text, usage } = await speaker.adapter.chat(speaker.conn, {
       model: agent.model,
@@ -390,6 +400,8 @@ export async function generateReport(meetingId) {
   if (!report) report = mechanicalReport(meeting, transcript, members);
   await run("UPDATE meetings SET summary = ?, updated_at = ? WHERE id = ?", report, now(), meetingId);
   emitToMeeting(meetingId, "meeting:report", { meetingId, summary: report });
+  // Phase 6: file the stored report as this meeting's memory (idempotent).
+  await captureMeetingMemory(meetingId);
   return report;
 }
 

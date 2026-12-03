@@ -2,6 +2,7 @@ import { all, get, run, uid, now, getSetting, audit } from "./db/index.js";
 import { decryptSecret } from "./crypto.js";
 import { getAdapter } from "./providers/index.js";
 import { emitToRoom } from "./realtime.js";
+import { retrieveForAgent, captureTaskMemory } from "./memoryLib.js";
 
 // Task execution engine (Phase 5).
 //
@@ -41,6 +42,9 @@ async function setTaskStatus(taskId, status, actorId, auditAction, auditDetail) 
   emitToRoom("tasks", "task:status", { taskId, status });
   emitToRoom("tasks", "task:update", { taskId, status });
   if (auditAction) await audit("owner", actorId || null, auditAction, auditDetail || null);
+  // Phase 6: a completed task files its verified result as shared
+  // council memory (idempotent, never throws).
+  if (status === "completed") await captureTaskMemory(taskId);
 }
 
 function emitUpdate(taskId, status) {
@@ -52,7 +56,7 @@ async function getAssignments(taskId) {
   return all(
     `SELECT ta.*, a.display_name, a.avatar, a.job_title, a.model, a.connection_id,
             a.provider_id AS agent_provider_id, a.system_instructions, a.primary_duty,
-            a.secondary_duty, a.personality, d.name AS department_name
+            a.secondary_duty, a.personality, a.memory_enabled, d.name AS department_name
      FROM task_assignments ta
      JOIN ai_agents a ON a.id = ta.agent_id
      LEFT JOIN departments d ON d.id = a.department_id
@@ -220,6 +224,13 @@ async function runAssignment(task, assignment, { system, user, maxTokens = 2048 
   const research = await researchContext(task, perms);
   const fullUser = research.context ? `${user}\n\n--- Web research context ---\n${research.context}` : user;
 
+  // Phase 6: append the memory this agent is allowed to see (its own
+  // private rows, shared rows, knowledge files — never another agent's).
+  const memBlock = await retrieveForAgent({
+    agent: { id: agentId, memory_enabled: assignment.memory_enabled },
+    query: `${task.title} ${task.description || ""}`,
+  });
+
   const runId = uid();
   await run(
     "INSERT INTO agent_runs (id, agent_id, task_id, status, started_at) VALUES (?, ?, ?, 'running', ?)",
@@ -232,7 +243,7 @@ async function runAssignment(task, assignment, { system, user, maxTokens = 2048 
   try {
     const { text, usage } = await resolved.adapter.chat(resolved.conn, {
       model: assignment.model,
-      system: identityBlock(assignment, perms) + (system ? `\n\n${system}` : ""),
+      system: identityBlock(assignment, perms) + (system ? `\n\n${system}` : "") + (memBlock ? `\n\n${memBlock}` : ""),
       messages: [{ role: "user", content: fullUser }],
       maxTokens,
     });

@@ -12,6 +12,7 @@ import agentRoutes from "./routes/agents.js";
 import connectionRoutes from "./routes/connections.js";
 import meetingRoutes from "./routes/meetings.js";
 import taskRoutes, { approvalsRouter } from "./routes/tasks.js";
+import memoryRoutes, { knowledgeRouter } from "./routes/memory.js";
 import platformRoutes from "./routes/platform.js";
 import { setIo } from "./realtime.js";
 
@@ -50,6 +51,8 @@ app.use("/api/connections", connectionRoutes);
 app.use("/api/meetings", meetingRoutes);
 app.use("/api/tasks", taskRoutes);
 app.use("/api/approvals", approvalsRouter);
+app.use("/api/memories", memoryRoutes);
+app.use("/api/knowledge", knowledgeRouter);
 app.use("/api", platformRoutes);
 
 app.use((req, res) => res.status(404).json({ error: "Not found" }));
