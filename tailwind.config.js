@@ -5,17 +5,24 @@ export default {
     extend: {
       colors: {
         base: "#080B0A",
-        surface: "#111714",
-        panel: "#0D120F",
+        deep: "#060908",
+        panel: "#0D110F",
+        surface: "#141916",
+        raised: "#1C231E",
+        line: "rgba(235, 242, 238, 0.08)",
         primary: "#00E58B",
-        secondary: "#00BFA5",
+        primarydim: "#00CE7C",
         ink: "#F5F7F6",
+        secondary: "#B7C0BA",
         muted: "#929C96",
-        line: "#1E2A24",
       },
       fontFamily: {
         sans: ["'Hind Siliguri'", "system-ui", "sans-serif"],
         display: ["'Bricolage Grotesque'", "'Hind Siliguri'", "sans-serif"],
+        mono: ["'IBM Plex Mono'", "ui-monospace", "SFMono-Regular", "Menlo", "monospace"],
+      },
+      maxWidth: {
+        content: "1440px",
       },
     },
   },

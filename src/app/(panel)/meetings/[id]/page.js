@@ -4,20 +4,21 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import { io } from "socket.io-client";
+import { ArrowLeft } from "lucide-react";
 import { api, API_URL, getToken } from "@/lib/api";
 
-const STATUS_STYLE = {
-  live: "bg-primary/15 text-primary",
-  paused: "bg-amber-500/15 text-amber-200",
-  ended: "bg-white/10 text-muted",
-  scheduled: "bg-sky-500/15 text-sky-200",
+const STATUS_DOT = {
+  live: "bg-primary animate-pulse",
+  paused: "bg-amber-400",
+  ended: "bg-muted",
+  scheduled: "bg-secondary",
 };
 
-const KIND_STYLE = {
-  agreement: "bg-primary/15 text-primary",
-  disagreement: "bg-red-500/15 text-red-300",
-  challenge: "bg-amber-500/15 text-amber-200",
-  review: "bg-sky-500/15 text-sky-200",
+const KIND_DOT = {
+  agreement: "bg-primary",
+  disagreement: "bg-red-400",
+  challenge: "bg-amber-400",
+  review: "bg-[#8A94A6]",
 };
 
 export default function MeetingRoomPage() {
@@ -146,74 +147,87 @@ export default function MeetingRoomPage() {
   if (!meeting) {
     return (
       <div>
-        <Link href="/meetings" className="text-sm text-muted hover:text-primary">← Back to Meeting Rooms</Link>
+        <Link href="/meetings" className="inline-flex items-center gap-1.5 text-sm text-muted transition-colors duration-150 hover:text-ink">
+          <ArrowLeft size={16} strokeWidth={1.5} />
+          Back to Meeting Rooms
+        </Link>
         {error
-          ? <p className="mt-4 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">{error}</p>
-          : <div className="glass mt-4 rounded-2xl p-10 text-center text-sm text-muted">Loading meeting…</div>}
+          ? <p className="mt-4 rounded-lg border border-red-400/25 bg-red-500/[0.07] px-4 py-3 text-sm text-red-200">{error}</p>
+          : <div className="mt-4 rounded-2xl border border-line bg-panel p-10 text-center text-sm text-muted">Loading meeting…</div>}
       </div>
     );
   }
 
-  const btn = "rounded-xl px-4 py-2 text-sm font-semibold disabled:opacity-50";
+  const btn = "rounded-lg px-4 py-2 text-sm font-medium transition-colors duration-150 disabled:opacity-50";
   const memberById = Object.fromEntries(members.map((m) => [m.id, m]));
 
   return (
     <div>
-      <Link href="/meetings" className="text-sm text-muted hover:text-primary">← Back to Meeting Rooms</Link>
+      <Link href="/meetings" className="inline-flex items-center gap-1.5 text-sm text-muted transition-colors duration-150 hover:text-ink">
+        <ArrowLeft size={16} strokeWidth={1.5} />
+        Back to Meeting Rooms
+      </Link>
 
       <div className="mt-3 flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="font-display text-2xl font-extrabold">{meeting.title}</h1>
-            <span className="rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-muted">{meeting.mode}</span>
-            <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${STATUS_STYLE[meeting.status] || "bg-white/10 text-muted"}`}>{meeting.status}</span>
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="font-display text-2xl font-semibold">{meeting.title}</h1>
+            <span className="font-mono text-xs text-muted">{meeting.mode}</span>
+            <span className="inline-flex items-center gap-1.5 text-xs text-secondary">
+              <span className={`h-1.5 w-1.5 rounded-full ${STATUS_DOT[meeting.status] || "bg-muted"}`} />
+              {meeting.status}
+            </span>
           </div>
-          {meeting.objective && <p className="mt-1 max-w-2xl text-sm text-muted">{meeting.objective}</p>}
-          <p className="mt-1 text-xs text-muted">
+          {meeting.objective && <p className="mt-1 max-w-2xl text-sm text-secondary">{meeting.objective}</p>}
+          <p className="mt-1.5 font-mono text-xs tabular-nums text-muted">
             Limits: {meeting.maxRounds} rounds · {meeting.maxResponses} responses · {meeting.maxDurationSec}s · {meeting.tokenBudget.toLocaleString()} tokens · {meeting.maxConcurrent} concurrent
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
           {(meeting.status === "scheduled" || meeting.status === "paused") && (
-            <button disabled={busy} onClick={() => act(meeting.status === "paused" ? "resume" : "start")} className={`${btn} bg-primary text-black hover:brightness-110`}>
+            <button disabled={busy} onClick={() => act(meeting.status === "paused" ? "resume" : "start")} className={`${btn} bg-primary text-black hover:bg-primarydim`}>
               {meeting.status === "paused" ? "Resume" : "Start"}
             </button>
           )}
           {meeting.status === "live" && (
-            <button disabled={busy} onClick={() => act("pause")} className={`${btn} border border-line hover:border-amber-400/50`}>Pause</button>
+            <button disabled={busy} onClick={() => act("pause")} className={`${btn} border border-line bg-surface hover:bg-raised`}>Pause</button>
           )}
           {meeting.status !== "ended" && (
-            <button disabled={busy} onClick={endMeeting} className={`${btn} border border-line text-red-300 hover:border-red-400/40`}>End</button>
+            <button disabled={busy} onClick={endMeeting} className={`${btn} border border-line text-red-300 hover:border-red-400/40 hover:bg-red-500/[0.06]`}>End</button>
           )}
-          <button onClick={exportMd} className={`${btn} border border-line hover:border-primary/50`}>Export .md</button>
+          <button onClick={exportMd} className={`${btn} border border-line bg-surface hover:bg-raised`}>Export .md</button>
         </div>
       </div>
 
-      {error && <p className="mt-4 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">{error}</p>}
+      {error && <p className="mt-4 rounded-lg border border-red-400/25 bg-red-500/[0.07] px-4 py-3 text-sm text-red-200">{error}</p>}
 
       <div className="mt-5 grid gap-4 lg:grid-cols-[280px_1fr]">
         {/* Participants */}
-        <aside className="glass h-fit rounded-2xl p-4">
-          <h2 className="font-display text-sm font-bold">Participants</h2>
+        <aside className="h-fit rounded-2xl border border-line bg-panel p-4">
+          <h2 className="text-sm font-medium">Participants</h2>
           <div className="mt-3 space-y-2">
             {members.length === 0 && <p className="text-sm text-muted">No participants.</p>}
             {members.map((m) => {
               const live = agentStates[m.id] === "thinking";
               return (
-                <div key={m.id} className="flex items-center gap-3 rounded-xl border border-line bg-panel/60 px-3 py-2.5">
-                  <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-lg">{m.avatar || (m.displayName || "?").slice(0, 1)}</div>
+                <div key={m.id} className="flex items-center gap-3 rounded-lg border border-line bg-surface px-3 py-2.5">
+                  <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-panel text-lg">{m.avatar || (m.displayName || "?").slice(0, 1)}</div>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold">{m.displayName}</p>
+                    <p className="truncate text-sm font-medium">{m.displayName}</p>
                     <p className="truncate text-xs text-muted">
                       {m.jobTitle || "No title"}{m.departmentName ? ` · ${m.departmentName}` : ""}
                     </p>
-                    <p className="text-[11px] text-muted">{m.messageCount} msgs · {Number(m.tokenCount).toLocaleString()} tokens</p>
+                    <p className="font-mono text-xs tabular-nums text-muted">{m.messageCount} msgs · {Number(m.tokenCount).toLocaleString()} tokens</p>
                   </div>
                   {live ? (
-                    <span className="shrink-0 animate-pulse rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-200">thinking…</span>
+                    <span className="inline-flex shrink-0 items-center gap-1.5 text-xs text-secondary">
+                      <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-amber-400" />
+                      Thinking
+                    </span>
                   ) : (
-                    <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${m.ready ? "bg-primary/15 text-primary" : "bg-white/10 text-muted"}`}>
-                      {m.ready ? "idle" : "no connection"}
+                    <span className="inline-flex shrink-0 items-center gap-1.5 text-xs text-secondary">
+                      <span className={`h-1.5 w-1.5 rounded-full ${m.ready ? "bg-primary" : "bg-muted"}`} />
+                      {m.ready ? "Idle" : "No connection"}
                     </span>
                   )}
                 </div>
@@ -224,7 +238,7 @@ export default function MeetingRoomPage() {
 
         {/* Timeline + composer */}
         <section className="flex min-h-[480px] flex-col">
-          <div ref={timelineRef} className="glass max-h-[62vh] flex-1 space-y-3 overflow-y-auto rounded-2xl p-4">
+          <div ref={timelineRef} className="max-h-[62vh] flex-1 space-y-3 overflow-y-auto rounded-2xl border border-line bg-panel p-4">
             {messages.length === 0 && (
               <p className="py-10 text-center text-sm text-muted">
                 No messages yet. {meeting.status === "scheduled" ? "Start the meeting to begin the discussion." : ""}
@@ -232,14 +246,17 @@ export default function MeetingRoomPage() {
             )}
             {messages.map((m) => {
               if (m.senderType === "system") {
-                return <p key={m.id} className="py-1 text-center text-xs italic text-muted">{m.body}</p>;
+                return <p key={m.id} className="py-1 text-center text-xs text-muted">{m.body}</p>;
               }
               if (m.senderType === "owner") {
                 return (
                   <div key={m.id} className="flex justify-end">
-                    <div className="max-w-[85%] rounded-2xl rounded-br-md bg-primary/15 px-4 py-3">
-                      <p className="text-[11px] font-semibold text-primary">Owner · {new Date(m.createdAt).toLocaleTimeString()}</p>
-                      <p className="mt-1 whitespace-pre-wrap text-sm">{m.body}</p>
+                    <div className="max-w-[85%] rounded-2xl rounded-br-md border border-primary/20 bg-primary/[0.08] px-4 py-3">
+                      <p className="flex items-baseline gap-2 text-xs">
+                        <span className="font-medium text-primary">Owner</span>
+                        <span className="font-mono text-muted">{new Date(m.createdAt).toLocaleTimeString()}</span>
+                      </p>
+                      <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed">{m.body}</p>
                     </div>
                   </div>
                 );
@@ -247,13 +264,18 @@ export default function MeetingRoomPage() {
               const sender = memberById[m.senderId];
               return (
                 <div key={m.id} className="flex justify-start">
-                  <div className="max-w-[85%] rounded-2xl rounded-bl-md border border-line bg-panel/70 px-4 py-3">
-                    <p className="flex flex-wrap items-center gap-2 text-[11px] font-semibold">
-                      <span>{sender ? sender.avatar || "🤖" : "🤖"} {m.senderName}</span>
-                      {KIND_STYLE[m.kind] && <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${KIND_STYLE[m.kind]}`}>{m.kind}</span>}
-                      <span className="font-normal text-muted">{new Date(m.createdAt).toLocaleTimeString()}</span>
+                  <div className="max-w-[85%] rounded-2xl rounded-bl-md border border-line bg-surface px-4 py-3">
+                    <p className="flex flex-wrap items-center gap-2 text-xs">
+                      <span className="font-medium">{sender ? sender.avatar || "🤖" : "🤖"} {m.senderName}</span>
+                      {KIND_DOT[m.kind] && (
+                        <span className="inline-flex items-center gap-1.5 rounded-md border border-line px-2 py-0.5 text-xs text-secondary">
+                          <span className={`h-1.5 w-1.5 rounded-full ${KIND_DOT[m.kind]}`} />
+                          {m.kind}
+                        </span>
+                      )}
+                      <span className="font-mono text-muted">{new Date(m.createdAt).toLocaleTimeString()}</span>
                     </p>
-                    <p className="mt-1 whitespace-pre-wrap text-sm">{m.body}</p>
+                    <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed">{m.body}</p>
                   </div>
                 </div>
               );
@@ -264,9 +286,9 @@ export default function MeetingRoomPage() {
             <form onSubmit={send} className="mt-3">
               {meeting.mode === "directed" && meeting.status === "live" && (
                 <div className="mb-2 flex flex-wrap items-center gap-2">
-                  <span className="text-[11px] font-semibold tracking-wide text-muted">ASK TO RESPOND:</span>
+                  <span className="text-xs font-medium text-muted">Ask to respond:</span>
                   {members.map((m) => (
-                    <label key={m.id} className="flex items-center gap-1.5 rounded-full border border-line px-2.5 py-1 text-xs">
+                    <label key={m.id} className="flex items-center gap-1.5 rounded-lg border border-line px-2.5 py-1.5 text-xs transition-colors duration-150 hover:bg-surface">
                       <input
                         type="checkbox"
                         checked={respondIds.includes(m.id)}
@@ -276,7 +298,7 @@ export default function MeetingRoomPage() {
                       {m.displayName}
                     </label>
                   ))}
-                  <span className="text-[11px] text-muted">— or @mention a name in your message.</span>
+                  <span className="text-xs text-muted">— or @mention a name in your message</span>
                 </div>
               )}
               <div className="flex gap-2">
@@ -285,9 +307,9 @@ export default function MeetingRoomPage() {
                   value={draft}
                   onChange={(e) => setDraft(e.target.value)}
                   placeholder={meeting.mode === "directed" ? "Message the room — pick who responds, or @mention them…" : "Message the room…"}
-                  className="flex-1 rounded-xl border border-line bg-panel px-3 py-2.5 text-sm"
+                  className="flex-1 rounded-lg border border-line bg-surface px-3 py-2.5 text-sm"
                 />
-                <button disabled={sending || !draft.trim()} className="rounded-xl bg-primary px-5 font-semibold text-black hover:brightness-110 disabled:opacity-50">
+                <button disabled={sending || !draft.trim()} className="rounded-lg bg-primary px-5 font-medium text-black transition-colors duration-150 hover:bg-primarydim disabled:opacity-50">
                   {sending ? "…" : "Send"}
                 </button>
               </div>
@@ -297,9 +319,9 @@ export default function MeetingRoomPage() {
           )}
 
           {meeting.summary && (
-            <div className="glass mt-4 rounded-2xl p-5">
-              <h2 className="font-display text-base font-bold">Final Report</h2>
-              <div className="mt-2 whitespace-pre-wrap text-sm leading-relaxed">{meeting.summary}</div>
+            <div className="mt-4 rounded-2xl border border-line bg-panel p-5">
+              <h2 className="font-display text-base font-semibold">Final Report</h2>
+              <div className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-secondary">{meeting.summary}</div>
             </div>
           )}
         </section>

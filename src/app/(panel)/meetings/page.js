@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { Landmark, Plus } from "lucide-react";
 import { api } from "@/lib/api";
 
 const EMPTY = {
@@ -15,11 +16,11 @@ const MODES = [
   ["task", "Task Meeting", "One objective: agents claim their part, then report progress and review each other."],
 ];
 
-const STATUS_STYLE = {
-  live: "bg-primary/15 text-primary",
-  paused: "bg-amber-500/15 text-amber-200",
-  ended: "bg-white/10 text-muted",
-  scheduled: "bg-sky-500/15 text-sky-200",
+const STATUS_DOT = {
+  live: "bg-primary animate-pulse",
+  paused: "bg-amber-400",
+  ended: "bg-muted",
+  scheduled: "bg-secondary",
 };
 
 export default function MeetingsPage() {
@@ -74,50 +75,58 @@ export default function MeetingsPage() {
     setBusy(false);
   }
 
-  const field = "w-full rounded-xl border border-line bg-panel px-3 py-2.5 text-sm";
-  const label = "mb-1 block text-[11px] font-semibold tracking-wide text-muted";
+  const field = "w-full rounded-lg border border-line bg-panel px-3 py-2.5 text-sm";
+  const label = "mb-1.5 block text-xs font-medium text-muted";
 
   return (
     <div>
       <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="font-display text-3xl font-extrabold">Meeting Rooms</h1>
+          <h1 className="font-display text-3xl font-semibold">Meeting Rooms</h1>
           <p className="mt-1 text-sm text-muted">
             Open Council, Directed and Task meetings with bounded discussion rounds — agents discuss, disagree and
-            produce a final report for you.
+            produce a final report for you
           </p>
         </div>
-        <button onClick={() => { setForm({ ...EMPTY }); setError(""); }} className="rounded-full bg-primary px-4 py-2 text-sm font-semibold text-black hover:brightness-110">+ New Meeting</button>
+        <button onClick={() => { setForm({ ...EMPTY }); setError(""); }} className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-black transition-colors duration-150 hover:bg-primarydim">
+          <Plus size={16} strokeWidth={1.5} />
+          New Meeting
+        </button>
       </div>
 
-      {error && !form && <p className="mb-4 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">{error}</p>}
+      {error && !form && <p className="mb-4 rounded-lg border border-red-400/25 bg-red-500/[0.07] px-4 py-3 text-sm text-red-200">{error}</p>}
 
       {loading ? (
-        <div className="glass rounded-2xl p-10 text-center text-sm text-muted">Loading meetings…</div>
+        <div className="rounded-2xl border border-line bg-panel p-10 text-center text-sm text-muted">Loading meetings…</div>
       ) : meetings.length === 0 ? (
-        <div className="glass rounded-2xl p-10 text-center">
-          <p className="text-4xl">🏛️</p>
-          <p className="mt-3 font-display text-lg font-bold">No meetings yet</p>
+        <div className="rounded-2xl border border-line bg-panel p-10 text-center">
+          <div className="mx-auto grid h-12 w-12 place-items-center rounded-xl bg-surface text-muted">
+            <Landmark size={24} strokeWidth={1.5} />
+          </div>
+          <p className="mt-4 font-display text-lg font-semibold">No meetings yet</p>
           <p className="mx-auto mt-1 max-w-lg text-sm text-muted">
             Create a room, invite agents, set the round and token limits, and watch them discuss, challenge each
             other and produce a final report.
           </p>
-          <button onClick={() => setForm({ ...EMPTY })} className="mt-5 rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-black hover:brightness-110">Create the first meeting</button>
+          <button onClick={() => setForm({ ...EMPTY })} className="mt-5 rounded-lg bg-primary px-5 py-2.5 text-sm font-medium text-black transition-colors duration-150 hover:bg-primarydim">Create the first meeting</button>
         </div>
       ) : (
         <div className="space-y-3">
           {meetings.map((m) => (
-            <article key={m.id} className="glass rounded-2xl p-5">
+            <article key={m.id} className="rounded-2xl border border-line bg-panel p-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
-                  <h2 className="font-display text-base font-bold">{m.title}</h2>
-                  <span className="rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-muted">{m.mode}</span>
-                  <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${STATUS_STYLE[m.status] || "bg-white/10 text-muted"}`}>{m.status}</span>
+                <div className="flex items-center gap-3">
+                  <h2 className="text-base font-medium">{m.title}</h2>
+                  <span className="font-mono text-xs text-muted">{m.mode}</span>
+                  <span className="inline-flex items-center gap-1.5 text-xs text-secondary">
+                    <span className={`h-1.5 w-1.5 rounded-full ${STATUS_DOT[m.status] || "bg-muted"}`} />
+                    {m.status}
+                  </span>
                 </div>
-                <Link href={"/meetings/" + m.id} className="rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-black hover:brightness-110">Open</Link>
+                <Link href={"/meetings/" + m.id} className="rounded-lg border border-line bg-surface px-4 py-2 text-sm font-medium transition-colors duration-150 hover:bg-raised">Open</Link>
               </div>
-              <p className="mt-1 line-clamp-2 text-sm text-muted">{m.objective || "No objective set."}</p>
-              <p className="mt-2 text-xs text-muted">
+              <p className="mt-1 line-clamp-2 text-sm text-secondary">{m.objective || "No objective set"}</p>
+              <p className="mt-2 font-mono text-xs tabular-nums text-muted">
                 {m.memberCount} members · {m.messageCount} messages · {new Date(m.createdAt).toLocaleString()}
               </p>
             </article>
@@ -127,46 +136,46 @@ export default function MeetingsPage() {
 
       <div className="mt-6 grid gap-4 md:grid-cols-3">
         {MODES.map(([key, title, text]) => (
-          <article key={key} className="rounded-2xl border border-line p-5">
-            <h3 className="font-display text-sm font-bold">{title}</h3>
-            <p className="mt-1 text-sm text-muted">{text}</p>
+          <article key={key} className="rounded-2xl border border-line bg-panel p-5">
+            <h3 className="text-sm font-medium">{title}</h3>
+            <p className="mt-1 text-sm text-secondary">{text}</p>
           </article>
         ))}
       </div>
 
       {form && (
         <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-black/70 p-4" onClick={() => setForm(null)}>
-          <form onSubmit={create} onClick={(e) => e.stopPropagation()} className="glass my-8 w-full max-w-2xl rounded-3xl p-6">
-            <h2 className="font-display text-xl font-bold">New Meeting</h2>
+          <form onSubmit={create} onClick={(e) => e.stopPropagation()} className="my-8 w-full max-w-2xl rounded-2xl border border-line bg-surface p-6">
+            <h2 className="font-display text-xl font-semibold">New Meeting</h2>
             <div className="mt-4 space-y-4">
               <div>
-                <label className={label}>TITLE *</label>
+                <label className={label}>Title *</label>
                 <input required value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} className={field} placeholder="e.g. Q3 strategy review" />
               </div>
               <div>
-                <label className={label}>MODE</label>
+                <label className={label}>Mode</label>
                 <select value={form.mode} onChange={(e) => setForm({ ...form, mode: e.target.value })} className={field}>
                   {MODES.map(([key, title]) => <option key={key} value={key}>{title}</option>)}
                 </select>
-                <p className="mt-1 text-[11px] text-muted">{MODES.find(([k]) => k === form.mode)[2]}</p>
+                <p className="mt-1 text-xs text-muted">{MODES.find(([k]) => k === form.mode)[2]}</p>
               </div>
               <div>
-                <label className={label}>OBJECTIVE</label>
+                <label className={label}>Objective</label>
                 <textarea rows={3} value={form.objective} onChange={(e) => setForm({ ...form, objective: e.target.value })} className={field} placeholder="What should this meeting decide or produce?" />
               </div>
               <div>
-                <label className={label}>PARTICIPANTS</label>
+                <label className={label}>Participants</label>
                 {agents.length === 0 ? (
                   <p className="text-sm text-muted">No agents yet — create agents in AI Members first.</p>
                 ) : (
                   <div className="grid gap-2 sm:grid-cols-2">
                     {agents.map((a) => (
-                      <label key={a.id} className="flex items-center gap-2 rounded-xl border border-line px-3 py-2 text-sm">
+                      <label key={a.id} className="flex items-center gap-2 rounded-lg border border-line px-3 py-2 text-sm transition-colors duration-150 hover:bg-panel">
                         <input type="checkbox" checked={form.agentIds.includes(a.id)} onChange={() => toggleAgent(a.id)} className="h-4 w-4 accent-[#00E58B]" />
                         <span className="text-lg">{a.avatar || "🤖"}</span>
                         <span className="min-w-0">
                           <span className="block truncate font-medium">{a.displayName}</span>
-                          <span className="block truncate text-[11px] text-muted">
+                          <span className="block truncate text-xs text-muted">
                             {a.jobTitle || "No title"}{a.connection && a.model ? "" : " · no connection/model — will be skipped"}
                           </span>
                         </span>
@@ -175,28 +184,28 @@ export default function MeetingsPage() {
                   </div>
                 )}
               </div>
-              <fieldset className="rounded-2xl border border-line p-4">
-                <legend className="px-2 text-xs font-semibold tracking-wide text-muted">LIMITS</legend>
+              <fieldset className="rounded-xl border border-line p-4">
+                <legend className="px-2 text-xs font-medium text-muted">Limits</legend>
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                   {[
-                    ["maxRounds", "MAX ROUNDS", 1, 20],
-                    ["maxResponses", "MAX RESPONSES", 1, 500],
-                    ["maxDurationSec", "MAX DURATION (SEC)", 60, 86400],
-                    ["tokenBudget", "TOKEN BUDGET", 1000, 2000000],
-                    ["maxConcurrent", "MAX CONCURRENT", 1, 8],
+                    ["maxRounds", "Max rounds", 1, 20],
+                    ["maxResponses", "Max responses", 1, 500],
+                    ["maxDurationSec", "Max duration (sec)", 60, 86400],
+                    ["tokenBudget", "Token budget", 1000, 2000000],
+                    ["maxConcurrent", "Max concurrent", 1, 8],
                   ].map(([key, text, min, max]) => (
                     <div key={key}>
                       <label className={label}>{text}</label>
-                      <input type="number" min={min} max={max} value={form[key]} onChange={(e) => setForm({ ...form, [key]: e.target.value })} className={field} />
+                      <input type="number" min={min} max={max} value={form[key]} onChange={(e) => setForm({ ...form, [key]: e.target.value })} className={`${field} font-mono tabular-nums`} />
                     </div>
                   ))}
                 </div>
               </fieldset>
             </div>
-            {error && <p className="mt-4 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm text-red-300">{error}</p>}
+            {error && <p className="mt-4 rounded-lg border border-red-400/25 bg-red-500/[0.07] px-4 py-2.5 text-sm text-red-200">{error}</p>}
             <div className="mt-6 flex gap-2">
-              <button disabled={busy} className="flex-1 rounded-xl bg-primary py-3 font-semibold text-black hover:brightness-110 disabled:opacity-50">{busy ? "Creating…" : "Create meeting"}</button>
-              <button type="button" onClick={() => setForm(null)} className="rounded-xl border border-line px-5 font-medium">Cancel</button>
+              <button disabled={busy} className="flex-1 rounded-lg bg-primary py-3 font-medium text-black transition-colors duration-150 hover:bg-primarydim disabled:opacity-50">{busy ? "Creating…" : "Create meeting"}</button>
+              <button type="button" onClick={() => setForm(null)} className="rounded-lg border border-line px-5 font-medium transition-colors duration-150 hover:bg-panel">Cancel</button>
             </div>
           </form>
         </div>

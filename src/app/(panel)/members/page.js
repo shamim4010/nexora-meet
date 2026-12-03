@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Bot, Plus } from "lucide-react";
 import { api } from "@/lib/api";
 
 const EMPTY = {
@@ -124,42 +125,48 @@ export default function MembersPage() {
     }
   }
 
-  const field = "w-full rounded-xl border border-line bg-panel px-3 py-2.5 text-sm";
-  const label = "mb-1 block text-[11px] font-semibold tracking-wide text-muted";
+  const field = "w-full rounded-lg border border-line bg-panel px-3 py-2.5 text-sm";
+  const label = "mb-1.5 block text-xs font-medium text-muted";
 
   return (
     <div>
       <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="font-display text-3xl font-extrabold">AI Members</h1>
-          <p className="mt-1 text-sm text-muted">Every agent has its own identity, job, duties and permission boundary.</p>
+          <h1 className="font-display text-3xl font-semibold">AI Members</h1>
+          <p className="mt-1 text-sm text-muted">Every agent has its own identity, job, duties and permission boundary</p>
         </div>
-        <button onClick={openCreate} className="rounded-full bg-primary px-4 py-2 text-sm font-semibold text-black hover:brightness-110">+ Add Agent</button>
+        <button onClick={openCreate} className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-black transition-colors duration-150 hover:bg-primarydim">
+          <Plus size={16} strokeWidth={1.5} />
+          Add Agent
+        </button>
       </div>
 
-      {error && !form && <p className="mb-4 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">{error}</p>}
-      {notice && <p className="mb-4 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">{notice}</p>}
+      {error && !form && <p className="mb-4 rounded-lg border border-red-400/25 bg-red-500/[0.07] px-4 py-3 text-sm text-red-200">{error}</p>}
+      {notice && <p className="mb-4 rounded-lg border border-amber-400/25 bg-amber-500/[0.06] px-4 py-3 text-sm text-amber-200">{notice}</p>}
 
       {agents.length === 0 ? (
-        <div className="glass rounded-2xl p-10 text-center">
-          <p className="text-4xl">🤖</p>
-          <p className="mt-3 font-display text-lg font-bold">No agents yet</p>
+        <div className="rounded-2xl border border-line bg-panel p-10 text-center">
+          <div className="mx-auto grid h-12 w-12 place-items-center rounded-xl bg-surface text-muted">
+            <Bot size={24} strokeWidth={1.5} />
+          </div>
+          <p className="mt-4 font-display text-lg font-semibold">No agents yet</p>
           <p className="mx-auto mt-1 max-w-md text-sm text-muted">Add your first AI member: connect a provider in Integrations, then assign it here with its connection, model, department, job title and clear duties.</p>
-          <button onClick={openCreate} className="mt-5 rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-black hover:brightness-110">Create the first agent</button>
+          <button onClick={openCreate} className="mt-5 rounded-lg bg-primary px-5 py-2.5 text-sm font-medium text-black transition-colors duration-150 hover:bg-primarydim">Create the first agent</button>
         </div>
       ) : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {agents.map((a) => (
-            <article key={a.id} className="glass rounded-2xl p-5">
+            <article key={a.id} className="rounded-2xl border border-line bg-panel p-5">
               <div className="flex items-start justify-between">
                 <div className="flex items-center gap-3">
-                  <div className="grid h-12 w-12 place-items-center rounded-2xl bg-primary/10 text-2xl">{a.avatar || "🤖"}</div>
+                  <div className="grid h-12 w-12 place-items-center rounded-xl bg-surface text-2xl">{a.avatar || "🤖"}</div>
                   <div>
-                    <h2 className="font-display text-base font-bold leading-tight">{a.displayName}</h2>
+                    <h2 className="text-base font-medium leading-tight">{a.displayName}</h2>
                     <p className="text-xs text-muted">{a.jobTitle || "No job title yet"}</p>
                   </div>
                 </div>
-                <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${a.status === "stopped" ? "bg-red-500/15 text-red-300" : a.availability === "offline" ? "bg-white/10 text-muted" : "bg-primary/15 text-primary"}`}>
+                <span className="inline-flex items-center gap-1.5 text-xs text-secondary">
+                  <span className={`h-1.5 w-1.5 rounded-full ${a.status === "stopped" ? "bg-red-400" : a.availability === "offline" ? "bg-muted" : "bg-primary"}`} />
                   {a.status === "stopped" ? "Stopped" : a.availability}
                 </span>
               </div>
@@ -168,12 +175,12 @@ export default function MembersPage() {
                 {a.connection && <div className="flex gap-2"><dt className="w-24 shrink-0 text-muted">Connection</dt><dd>{a.connection.label} <span className={a.connection.status === "ok" ? "text-primary" : "text-muted"}>({a.connection.status})</span></dd></div>}
                 <div className="flex gap-2"><dt className="w-24 shrink-0 text-muted">Department</dt><dd>{a.department ? a.department.name : "—"}</dd></div>
                 <div className="flex gap-2"><dt className="w-24 shrink-0 text-muted">Primary duty</dt><dd className="line-clamp-2">{a.primaryDuty || "—"}</dd></div>
-                <div className="flex gap-2"><dt className="w-24 shrink-0 text-muted">Usage</dt><dd>{a.stats.runs} runs · {a.stats.tokens.toLocaleString()} tokens · ${Number(a.stats.cost).toFixed(2)}</dd></div>
+                <div className="flex gap-2"><dt className="w-24 shrink-0 text-muted">Usage</dt><dd className="font-mono text-[13px] tabular-nums">{a.stats.runs} runs · {a.stats.tokens.toLocaleString()} tokens · ${Number(a.stats.cost).toFixed(2)}</dd></div>
               </dl>
               <div className="mt-4 flex gap-2">
-                <button onClick={() => openEdit(a)} className="flex-1 rounded-xl border border-line py-2 text-sm font-medium hover:border-primary/50">Edit</button>
-                <button onClick={() => clone(a)} className="rounded-xl border border-line px-3 py-2 text-sm font-medium hover:border-primary/50">Clone</button>
-                <button onClick={() => remove(a)} className="rounded-xl border border-line px-3 py-2 text-sm text-red-300 hover:border-red-400/40">Delete</button>
+                <button onClick={() => openEdit(a)} className="flex-1 rounded-lg border border-line py-2 text-sm font-medium transition-colors duration-150 hover:bg-surface">Edit</button>
+                <button onClick={() => clone(a)} className="rounded-lg border border-line px-3 py-2 text-sm font-medium transition-colors duration-150 hover:bg-surface">Clone</button>
+                <button onClick={() => remove(a)} className="rounded-lg border border-line px-3 py-2 text-sm text-red-300 transition-colors duration-150 hover:border-red-400/40 hover:bg-red-500/[0.06]">Delete</button>
               </div>
             </article>
           ))}
@@ -182,30 +189,30 @@ export default function MembersPage() {
 
       {form && (
         <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-black/70 p-4" onClick={() => setForm(null)}>
-          <form onSubmit={save} onClick={(e) => e.stopPropagation()} className="glass my-8 w-full max-w-2xl rounded-3xl p-6">
-            <h2 className="font-display text-xl font-bold">{form.id ? "Edit Agent" : "Add AI Agent"}</h2>
+          <form onSubmit={save} onClick={(e) => e.stopPropagation()} className="my-8 w-full max-w-2xl rounded-2xl border border-line bg-surface p-6">
+            <h2 className="font-display text-xl font-semibold">{form.id ? "Edit Agent" : "Add AI Agent"}</h2>
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
               <div>
-                <label className={label}>DISPLAY NAME *</label>
+                <label className={label}>Display name *</label>
                 <input required value={form.displayName} onChange={(e) => setForm({ ...form, displayName: e.target.value })} className={field} placeholder="e.g. Nova" />
               </div>
               <div>
-                <label className={label}>AVATAR</label>
+                <label className={label}>Avatar</label>
                 <div className="flex flex-wrap gap-1.5">
                   {AVATARS.map((av) => (
-                    <button type="button" key={av} onClick={() => setForm({ ...form, avatar: av })} className={`grid h-9 w-9 place-items-center rounded-lg border text-lg ${form.avatar === av ? "border-primary bg-primary/15" : "border-line"}`}>{av}</button>
+                    <button type="button" key={av} onClick={() => setForm({ ...form, avatar: av })} className={`grid h-9 w-9 place-items-center rounded-lg border text-lg transition-colors duration-150 ${form.avatar === av ? "border-primary/60 bg-primary/10" : "border-line hover:bg-panel"}`}>{av}</button>
                   ))}
                 </div>
               </div>
               <div>
-                <label className={label}>PROVIDER</label>
+                <label className={label}>Provider</label>
                 <select value={form.providerId} onChange={(e) => setForm({ ...form, providerId: e.target.value, connectionId: "", model: "" })} className={field}>
                   <option value="">Select provider…</option>
                   {providers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                 </select>
               </div>
               <div>
-                <label className={label}>CONNECTION</label>
+                <label className={label}>Connection</label>
                 <select value={form.connectionId} onChange={(e) => setForm({ ...form, connectionId: e.target.value, model: "" })} className={field} disabled={!form.providerId}>
                   <option value="">No connection (assign later)…</option>
                   {connections.filter((c) => c.providerId === form.providerId).map((c) => (
@@ -213,32 +220,32 @@ export default function MembersPage() {
                   ))}
                 </select>
                 {form.providerId && connections.filter((c) => c.providerId === form.providerId).length === 0 && (
-                  <p className="mt-1 text-[11px] text-muted">No connections for this provider yet — add one in Integrations.</p>
+                  <p className="mt-1 text-xs text-muted">No connections for this provider yet — add one in Integrations.</p>
                 )}
               </div>
               <div>
-                <label className={label}>MODEL</label>
+                <label className={label}>Model</label>
                 <input value={form.model} onChange={(e) => setForm({ ...form, model: e.target.value })} className={field} placeholder="e.g. gpt-4o, gemini-2.0-flash…" list="agent-model-options" />
                 <datalist id="agent-model-options">
                   {(connections.find((c) => c.id === form.connectionId)?.models || []).map((m) => <option key={m.id} value={m.id} />)}
                 </datalist>
                 {form.connectionId && (connections.find((c) => c.id === form.connectionId)?.models || []).length > 0 && (
-                  <p className="mt-1 text-[11px] text-muted">Suggestions come from the connection's tested model list — or type any model name.</p>
+                  <p className="mt-1 text-xs text-muted">Suggestions come from the connection's tested model list — or type any model name.</p>
                 )}
               </div>
               <div>
-                <label className={label}>JOB TITLE</label>
+                <label className={label}>Job title</label>
                 <input value={form.jobTitle} onChange={(e) => setForm({ ...form, jobTitle: e.target.value })} className={field} placeholder="e.g. Chief Research Analyst" />
               </div>
               <div>
-                <label className={label}>DEPARTMENT</label>
+                <label className={label}>Department</label>
                 <select value={form.departmentId} onChange={(e) => setForm({ ...form, departmentId: e.target.value })} className={field}>
                   <option value="">Select department…</option>
                   {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
                 </select>
               </div>
               <div>
-                <label className={label}>AVAILABILITY</label>
+                <label className={label}>Availability</label>
                 <select value={form.availability} onChange={(e) => setForm({ ...form, availability: e.target.value })} className={field}>
                   <option value="available">Available</option>
                   <option value="busy">Busy</option>
@@ -246,30 +253,30 @@ export default function MembersPage() {
                 </select>
               </div>
               <div>
-                <label className={label}>CAPABILITIES (COMMA SEPARATED)</label>
+                <label className={label}>Capabilities (comma separated)</label>
                 <input value={form.capabilities} onChange={(e) => setForm({ ...form, capabilities: e.target.value })} className={field} placeholder="research, writing, code review" />
               </div>
             </div>
             <div className="mt-4 space-y-4">
               <div>
-                <label className={label}>PRIMARY DUTY</label>
+                <label className={label}>Primary duty</label>
                 <textarea rows={2} value={form.primaryDuty} onChange={(e) => setForm({ ...form, primaryDuty: e.target.value })} className={field} placeholder="The one responsibility this agent owns" />
               </div>
               <div>
-                <label className={label}>SECONDARY DUTY</label>
+                <label className={label}>Secondary duty</label>
                 <textarea rows={2} value={form.secondaryDuty} onChange={(e) => setForm({ ...form, secondaryDuty: e.target.value })} className={field} />
               </div>
               <div>
-                <label className={label}>PERSONALITY</label>
+                <label className={label}>Personality</label>
                 <textarea rows={2} value={form.personality} onChange={(e) => setForm({ ...form, personality: e.target.value })} className={field} placeholder="e.g. Direct, evidence-first, challenges weak arguments" />
               </div>
               <div>
-                <label className={label}>SYSTEM INSTRUCTIONS</label>
+                <label className={label}>System instructions</label>
                 <textarea rows={3} value={form.systemInstructions} onChange={(e) => setForm({ ...form, systemInstructions: e.target.value })} className={field} placeholder="Private instructions only this agent receives" />
               </div>
             </div>
-            <fieldset className="mt-5 rounded-2xl border border-line p-4">
-              <legend className="px-2 text-xs font-semibold tracking-wide text-muted">PERMISSIONS</legend>
+            <fieldset className="mt-5 rounded-xl border border-line p-4">
+              <legend className="px-2 text-xs font-medium text-muted">Permissions</legend>
               <div className="grid gap-2 text-sm sm:grid-cols-2">
                 {[
                   ["canMessageAgents", "Can message other agents"],
@@ -285,14 +292,14 @@ export default function MembersPage() {
                 ))}
               </div>
               <div className="mt-3">
-                <label className={label}>ALLOWED TOOLS (COMMA SEPARATED)</label>
+                <label className={label}>Allowed tools (comma separated)</label>
                 <input value={form.tools} onChange={(e) => setForm({ ...form, tools: e.target.value })} className={field} placeholder="web_research, file_read, code_analysis" />
               </div>
             </fieldset>
-            {error && <p className="mt-4 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm text-red-300">{error}</p>}
+            {error && <p className="mt-4 rounded-lg border border-red-400/25 bg-red-500/[0.07] px-4 py-2.5 text-sm text-red-200">{error}</p>}
             <div className="mt-6 flex gap-2">
-              <button disabled={busy} className="flex-1 rounded-xl bg-primary py-3 font-semibold text-black hover:brightness-110 disabled:opacity-50">{busy ? "Saving…" : form.id ? "Save changes" : "Create agent"}</button>
-              <button type="button" onClick={() => setForm(null)} className="rounded-xl border border-line px-5 font-medium">Cancel</button>
+              <button disabled={busy} className="flex-1 rounded-lg bg-primary py-3 font-medium text-black transition-colors duration-150 hover:bg-primarydim disabled:opacity-50">{busy ? "Saving…" : form.id ? "Save changes" : "Create agent"}</button>
+              <button type="button" onClick={() => setForm(null)} className="rounded-lg border border-line px-5 font-medium transition-colors duration-150 hover:bg-panel">Cancel</button>
             </div>
           </form>
         </div>

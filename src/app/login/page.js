@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { ArrowLeft, Hexagon } from "lucide-react";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/store";
 
@@ -43,10 +44,12 @@ export default function LoginPage() {
 
   return (
     <main className="grid min-h-screen place-items-center px-4">
-      <div className="glass glow w-full max-w-md rounded-3xl p-8">
+      <div className="w-full max-w-md rounded-2xl border border-line bg-panel p-8">
         <div className="mb-6 text-center">
-          <div className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-primary/15 text-2xl">⬡</div>
-          <h1 className="font-display text-2xl font-bold">Owner Login</h1>
+          <div className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-xl bg-surface text-primary">
+            <Hexagon size={24} strokeWidth={1.5} />
+          </div>
+          <h1 className="font-display text-2xl font-semibold">Owner Login</h1>
           <p className="mt-1 text-sm text-muted">This council has one Owner. There is no public registration.</p>
         </div>
         {checking ? (
@@ -54,29 +57,32 @@ export default function LoginPage() {
         ) : (
           <form onSubmit={submit} className="space-y-4">
             <div>
-              <label className="mb-1 block text-xs font-semibold text-muted">EMAIL</label>
+              <label className="mb-1.5 block text-xs font-medium text-muted">Email</label>
               <input
                 type="email" required value={email} onChange={(e) => setEmail(e.target.value)}
-                className="w-full rounded-xl border border-line bg-panel px-4 py-3 text-sm"
+                className="w-full rounded-lg border border-line bg-surface px-3 py-2.5 text-sm"
                 placeholder="owner@example.com"
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-semibold text-muted">PASSWORD</label>
+              <label className="mb-1.5 block text-xs font-medium text-muted">Password</label>
               <input
                 type="password" required value={password} onChange={(e) => setPassword(e.target.value)}
-                className="w-full rounded-xl border border-line bg-panel px-4 py-3 text-sm"
+                className="w-full rounded-lg border border-line bg-surface px-3 py-2.5 text-sm"
                 placeholder="••••••••"
               />
             </div>
-            {error && <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm text-red-300">{error}</p>}
-            <button disabled={busy} className="w-full rounded-xl bg-primary py-3 font-semibold text-black transition hover:brightness-110 disabled:opacity-50">
+            {error && <p className="rounded-lg border border-red-400/25 bg-red-500/[0.07] px-4 py-2.5 text-sm text-red-200">{error}</p>}
+            <button disabled={busy} className="w-full rounded-lg bg-primary py-3 font-medium text-black transition-colors duration-150 hover:bg-primarydim disabled:opacity-50">
               {busy ? "Signing in…" : "Sign in to the Council"}
             </button>
           </form>
         )}
         <p className="mt-6 text-center text-xs text-muted">
-          <Link href="/" className="hover:text-primary">← Back to home</Link>
+          <Link href="/" className="inline-flex items-center gap-1.5 transition-colors duration-150 hover:text-ink">
+            <ArrowLeft size={14} strokeWidth={1.5} />
+            Back to home
+          </Link>
         </p>
       </div>
     </main>
