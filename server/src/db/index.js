@@ -14,6 +14,21 @@ export const db = new DatabaseSync(dbPath);
 export function initDb() {
   const sql = readFileSync(join(here, "schema.sql"), "utf8");
   db.exec(sql);
+  migrate();
+}
+
+// Additive migrations for databases created before a column existed.
+// CREATE TABLE IF NOT EXISTS does not alter existing tables, so Phase 2
+// columns are added here when missing.
+function migrate() {
+  const cols = db.prepare("PRAGMA table_info(ai_connections)").all().map((c) => c.name);
+  const add = (name, ddl) => {
+    if (!cols.includes(name)) db.exec(`ALTER TABLE ai_connections ADD COLUMN ${ddl}`);
+  };
+  add("secret_last4", "secret_last4 TEXT");
+  add("base_url", "base_url TEXT");
+  add("models_json", "models_json TEXT");
+  add("last_error", "last_error TEXT");
 }
 
 export const uid = () => randomUUID();

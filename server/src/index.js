@@ -8,6 +8,7 @@ import { seed } from "./seed.js";
 import authRoutes from "./routes/auth.js";
 import departmentRoutes from "./routes/departments.js";
 import agentRoutes from "./routes/agents.js";
+import connectionRoutes from "./routes/connections.js";
 import platformRoutes from "./routes/platform.js";
 
 initDb();
@@ -41,6 +42,7 @@ app.get("/health", (req, res) => {
 app.use("/api/auth", authRateLimit, authRoutes);
 app.use("/api/departments", departmentRoutes);
 app.use("/api/agents", agentRoutes);
+app.use("/api/connections", connectionRoutes);
 app.use("/api", platformRoutes);
 
 app.use((req, res) => res.status(404).json({ error: "Not found" }));

@@ -42,3 +42,16 @@ canMessageAgents, canCreateTasks, canUseWeb, requiresApproval }.
 ## Realtime
 Socket.IO on the same port. Connect with `auth: { token }`. Events:
 `council:ready`, `council:ping` → `council:pong`. Meeting events arrive in Phase 4.
+
+## Provider Connections (Phase 2)
+- `GET    /api/connections` — all connections (secrets are never returned, only a masked `••••••••1234` hint)
+- `POST   /api/connections` `{ providerId, label, apiKey, baseUrl }` — the key is stored as AES-256-GCM ciphertext (`CREDENTIALS_KEY`); `baseUrl` is required for the custom provider and for webhooks (the hook URL), optional override otherwise
+- `PATCH  /api/connections/:id` `{ label?, apiKey?, baseUrl? }` — replacing the key or URL resets the test status
+- `DELETE /api/connections/:id`
+- `POST   /api/connections/:id/test` — verifies the connection against the provider (model list, or a ping event for webhooks), caches the model list, and records `ok`/`error` status; failures are returned as data, never a crash
+
+Adapters: OpenAI, DeepSeek and custom providers share the OpenAI-compatible
+dialect; Claude uses the Anthropic Messages API; Gemini uses
+`generateContent`; webhooks receive `nexora.ping` / `nexora.chat` events.
+Every adapter also implements `chat()` with token-usage reporting for the
+Phase 4 meeting engine.

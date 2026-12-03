@@ -27,8 +27,12 @@ CREATE TABLE IF NOT EXISTS ai_connections (
   provider_id TEXT NOT NULL REFERENCES ai_providers(id),
   label TEXT NOT NULL,
   secret_enc TEXT, -- AES-256-GCM ciphertext, never plaintext
+  secret_last4 TEXT, -- display only, for the masked key hint
+  base_url TEXT, -- per-connection override (required for custom + webhook)
+  models_json TEXT, -- cached model list from the last successful test
   status TEXT NOT NULL DEFAULT 'untested', -- untested | ok | error
   last_checked_at TEXT,
+  last_error TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
