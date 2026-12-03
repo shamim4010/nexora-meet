@@ -17,10 +17,10 @@ function Widget({ label, value, sub, accent }) {
 
 const PHASES = [
   { done: true, label: <><b>Phase 1</b> — Foundation, Owner auth, dashboard</> },
-  { done: false, label: <>Phase 2 — Provider connections (OpenAI, Gemini, Claude, DeepSeek)</> },
-  { done: false, label: <>Phase 3 — Agent organization (in progress: profiles & departments live)</> },
-  { done: false, label: <>Phase 4 — Meeting engine</> },
-  { done: false, label: <>Phase 5 — Task automation & approvals</> },
+  { done: true, label: <><b>Phase 2</b> — Provider connections (OpenAI, Gemini, Claude, DeepSeek)</> },
+  { done: true, label: <><b>Phase 3</b> — Agent organization (profiles, departments & permissions)</> },
+  { done: true, label: <><b>Phase 4</b> — Meeting engine</> },
+  { done: true, label: <><b>Phase 5</b> — Task automation & approvals</> },
   { done: false, label: <>Phase 6 — Memory & knowledge</> },
   { done: false, label: <>Phase 7 — Android app</> },
   { done: false, label: <>Phase 8 — Voice</> },

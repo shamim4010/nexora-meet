@@ -68,6 +68,9 @@ export async function initDb() {
       "ALTER TABLE ai_connections ADD COLUMN IF NOT EXISTS base_url TEXT",
       "ALTER TABLE ai_connections ADD COLUMN IF NOT EXISTS models_json TEXT",
       "ALTER TABLE ai_connections ADD COLUMN IF NOT EXISTS last_error TEXT",
+      // Phase 5 columns (task workflow + dependencies).
+      "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS workflow TEXT NOT NULL DEFAULT 'parallel'",
+      "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS depends_on_task_id TEXT",
     ]) {
       await pool.query(ddl);
     }
@@ -81,6 +84,13 @@ export async function initDb() {
     add("base_url", "base_url TEXT");
     add("models_json", "models_json TEXT");
     add("last_error", "last_error TEXT");
+    // Phase 5 columns (task workflow + dependencies).
+    const taskCols = sqlite.prepare("PRAGMA table_info(tasks)").all().map((c) => c.name);
+    const addTask = (name, ddl) => {
+      if (!taskCols.includes(name)) sqlite.exec(`ALTER TABLE tasks ADD COLUMN ${ddl}`);
+    };
+    addTask("workflow", "workflow TEXT NOT NULL DEFAULT 'parallel'");
+    addTask("depends_on_task_id", "depends_on_task_id TEXT");
   }
 }
 

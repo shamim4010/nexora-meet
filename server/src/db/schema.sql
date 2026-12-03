@@ -131,6 +131,8 @@ CREATE TABLE IF NOT EXISTS tasks (
   deadline TEXT,
   deliverables TEXT,
   requires_approval INTEGER NOT NULL DEFAULT 0,
+  workflow TEXT NOT NULL DEFAULT 'parallel', -- sequential | parallel
+  depends_on_task_id TEXT REFERENCES tasks(id),
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );

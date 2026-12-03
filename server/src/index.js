@@ -11,6 +11,7 @@ import departmentRoutes from "./routes/departments.js";
 import agentRoutes from "./routes/agents.js";
 import connectionRoutes from "./routes/connections.js";
 import meetingRoutes from "./routes/meetings.js";
+import taskRoutes, { approvalsRouter } from "./routes/tasks.js";
 import platformRoutes from "./routes/platform.js";
 import { setIo } from "./realtime.js";
 
@@ -47,6 +48,8 @@ app.use("/api/departments", departmentRoutes);
 app.use("/api/agents", agentRoutes);
 app.use("/api/connections", connectionRoutes);
 app.use("/api/meetings", meetingRoutes);
+app.use("/api/tasks", taskRoutes);
+app.use("/api/approvals", approvalsRouter);
 app.use("/api", platformRoutes);
 
 app.use((req, res) => res.status(404).json({ error: "Not found" }));
@@ -72,6 +75,9 @@ io.on("connection", async (socket) => {
   socket.on("council:ping", () => socket.emit("council:pong", { at: new Date().toISOString() }));
   socket.on("meeting:join", (id) => { if (typeof id === "string" && id) socket.join("meeting:" + id); });
   socket.on("meeting:leave", (id) => { if (typeof id === "string" && id) socket.leave("meeting:" + id); });
+  // Generic named rooms (e.g. "tasks" for the Phase 5 task engine).
+  socket.on("room:join", (room) => { if (typeof room === "string" && /^[a-z0-9:_-]{1,80}$/i.test(room)) socket.join(room); });
+  socket.on("room:leave", (room) => { if (typeof room === "string" && room) socket.leave(room); });
 });
 
 const port = Number(process.env.PORT || 4000);
